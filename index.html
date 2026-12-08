@@ -557,7 +557,7 @@ const TEXT_OK = { tote:true, pouch:true, boneka:true, custom:false, scrunchie:fa
 const SIZE_KEY = { tote:'ukuran', pouch:'ukuran', scrunchie:'ukuran', boneka:'tinggi', custom:'ukuran' };
 const SIZE_AXIS = { tote:'lebar × tinggi', pouch:'lebar × tinggi', scrunchie:'diameter × lebar kain', boneka:'lebar × tinggi', custom:'lebar × tinggi' };
 const TAG_PRICE = 10000;
-const TAGS = { qr:['Memory Tag', TAG_PRICE, 'Label kain berkode QR yang dijahit di produkmu. Pindai dengan kamera HP untuk membuka foto sebelum, foto sesudah, dan ceritamu.'] };
+const TAGS = { qr:['Memory Tag', TAG_PRICE, 'Pilihan tambahan: label kain berkode QR yang dijahit di produkmu. Pindai dengan kamera HP untuk membuka foto sebelum, foto sesudah, dan ceritamu.'] };
 TAGS.nfc = TAGS.qrnfc = TAGS.qr;
 const MOTIFS = [
   ['asli', 'Dari bajumu', 0], ['polos', 'Polos', 0], ['kotak', 'Kotak-kotak', 5000], ['garis', 'Garis', 5000],
@@ -575,7 +575,7 @@ const DEF_PARTS = { tote:[], pouch:[], scrunchie:[], boneka:[], custom:[] };
 const THREADS = { putih:['Putih','#FFFFFF'], hitam:['Hitam','#302D3D'], merah:['Merah','#C93C3C'], emas:['Kuning emas','#D4A72C'], navy:['Biru navy','#2A3F6B'], pink:['Pink','#E07AA5'], hijau:['Hijau','#23865A'] };
 const FONTS = { greatvibes:['Great Vibes', '"Great Vibes",cursive', 400, 1.55], allura:['Allura', 'Allura,cursive', 400, 1.6], dancing:['Dancing Script', '"Dancing Script",cursive', 600, 1.2] };
 const EMB_POS = { tote:[['depan','Depan tengah'],['saku','Di saku'],['bawah','Pojok bawah']], pouch:[['depan','Depan tengah'],['pojok','Pojok kanan bawah']], boneka:[['dada','Dada'],['kaki','Telapak kaki']] };
-const ADMIN_WA = '6282248806205';
+const ADMIN_WA = '6285128001974';
 const PICK = {
   jemput:['ReCraft Pickup', 10000, 'Kurir ReCraft menjemput kain ke rumahmu sesuai jadwal.', 'Truck'],
   antar:['Antar ke studio', 0, 'Bawa sendiri kainmu ke Studio ReCraft.', 'Store'],
@@ -616,9 +616,9 @@ function newDraft(prod) {
   const k = prod || 'tote';
   return { photos:[], garment:'Kemeja', material:'Katun', cond:'Bagus', count:1, product:k, opts:defOpts(k), accent:'orange', text:'', custom:'', customW:'', customH:'',
     motif:{ utama:'asli', aksen:'asli', parts:[], note:'', pos:{}, sel:'badan', src:{} }, embFont:'greatvibes', embColor:'putih', embPos:(EMB_POS[k] || [['depan']])[0][0], stageTab:'desain',
-    story:{ title:'', year:'', moment:'', text:'', privacy:'pribadi' }, tag:'qr', tagLabel:'',
-    pickup:{ method:'jemput', date:null, slot:'', address:(S.user && S.user.address) || '', note:'', courier:'' },
-    agree:{ mode:'gambar', strokes:[], typed:'', ok:false, leftover:'kembalikan', signed:false, sig:null, at:null },
+    story:{ title:'', year:'', moment:'', text:'', privacy:'pribadi' }, tag:'', tagLabel:'',
+    pickup:{ method:'jemput', date:null, slot:'', address:(S.user && S.user.address) || '', note:'', courier:'', ready:false },
+    agree:{ ok:false, leftover:'kembalikan', at:null },
     reached:0 };
 }
 S.draft = newDraft();
@@ -705,7 +705,7 @@ function priceOf(d) {
   if ((m.parts || []).length && MOTIF[m.aksen] && MOTIF[m.aksen].price) lines.push(['Motif aksen: ' + MOTIF[m.aksen].name, MOTIF[m.aksen].price]);
   if (TEXT_OK[d.product] && d.text.trim()) lines.push(['Teks bordir', 10000]);
   const productTotal = lines.reduce((s, l) => s + l[1], 0);
-  const extra = [['Memory Tag', TAG_PRICE]];
+  const extra = d.tag ? [['Memory Tag', TAG_PRICE]] : [];
   if (d.pickup.method === 'jemput') extra.push(['ReCraft Pickup', PICK.jemput[1]]);
   const all = lines.concat(extra);
   return { lines, extra, all, productTotal, total:all.reduce((s, l) => s + l[1], 0) };
@@ -1034,7 +1034,7 @@ function waText(o) {
     'Rincian pesanan:',
     '• Nama: ' + o.customer, '• Produk: ' + p.name, '• Ukuran: ' + sizeText(D),
     '• Pilihan: ' + (optSummary(o.product, o.opts) || '-'), '• Motif: ' + motifText(D), '• Bordir: ' + embText(D),
-    '• Memory Tag: ya' + (o.tagLabel ? ' (tulisan: ' + o.tagLabel + ')' : ''),
+    '• Memory Tag: ' + (o.tag ? 'ya' + (o.tagLabel ? ' (tulisan: ' + o.tagLabel + ')' : '') : 'tidak'),
     '• Penyerahan kain: ' + PICK[o.pickup.method][0] + (o.pickup.method === 'jemput' ? ' (' + tglh(o.pickup.date) + ', ' + o.pickup.slot + ')' : ''),
     '• Total: ' + rp(o.total), '', 'Terima kasih!'].join('\n');
 }
@@ -1076,12 +1076,12 @@ function renderChrome(h) {
     <div><p class="b">Layanan</p>${fl('cara-kerja','Cara kerja')}${fl('jelajahi','Jelajahi produk')}${fl(S.user ? 'buat-unggah' : 'masuk','Mulai ReCraft')}${fl('tag-1','Contoh Memory Tag')}</div>
     <div><p class="b">ReCraft</p>${fl('tentang','Tentang kami')}${fl('faq','FAQ')}${fl('bantuan','Pusat bantuan')}</div>
     <div><p class="b">Akun</p>${S.user ? fl('profil','Profil') + fl('pesanan','Pesanan saya') + fl('cerita-saya','Cerita saya') : fl('masuk','Masuk') + fl('daftar','Daftar')}</div>
-  </div><hr class="hr"><div class="row sb wr note"><span>Jangan langsung dibuang. ReCraft saja.</span><span>Prototipe tugas kuliah · versi 1.3. Nama, angka, dan alamat contoh hanya untuk peragaan.</span></div></div></div>`;
+  </div></div></div>`;
 }
 
 /* ---------- public views ---------- */
 function vHome() {
-  const trust = [['Leaf','Dari bajumu sendiri','tq'],['Eye','Lihat desain sebelum dijahit','orange'],['Truck','Kain dijemput ke rumah','blue'],['QR','Memory Tag di setiap produk','pink']];
+  const trust = [['Leaf','Dari bajumu sendiri','tq'],['Eye','Lihat desain sebelum dijahit','orange'],['Truck','Kain dijemput ke rumah','blue'],['QR','Memory Tag untuk ceritamu','pink']];
   const why = [['tq','Leaf','Berkelanjutan','Mengurangi limbah tekstil dengan memberi baju lama fungsi baru.'],['purple','Sparkle','Kreatif','Kain biasa diolah jadi produk yang unik.'],['pink','Heart','Bermakna','Kenangannya tetap ada walau bentuk bajunya berubah.'],['yellow','User','Personal','Kamu ikut mendesain barang yang hanya kamu punya.']];
   const steps = [['Unggah','Foto baju yang mau di-ReCraft.','orange'],['Kustomisasi','Pilih produk dan desainnya.','purple'],['Pratinjau','Lihat desain sebelum kain dipotong.','blue'],['Jemput kain','Kurir mengambil kain ke rumahmu.','yellow'],['ReCraft','Crafter menjahitnya dengan tangan.','tq'],['Terima','Datang bersama cerita dan Memory Tag.','pink']];
   const testi = [['Kemeja batik almarhum Ayah jadi boneka beruang untuk Mama. Sekarang bonekanya selalu ada di kamar Mama.','Anisa R.','Boneka','boneka','tq'],['Aku lihat desain tote-nya di layar sebelum kainnya dipotong. Hasilnya persis seperti pratinjau.','Yoga P.','Tote bag','tote','yellow'],['Waktu tag-nya dipindai di pernikahan kakakku, foto seragam sekolah kami muncul. Semua langsung terharu.','Salsa M.','Set scrunchie','scrunchie','pink']];
@@ -1135,7 +1135,7 @@ function vHome() {
     <h2 class="h2" style="color:#fff;max-width:700px">Siap Memberi Baju Lamamu Cerita Baru?</h2>
     <p class="lead" style="color:var(--border)">Unggah foto satu baju hari ini. Kami bantu lihat bisa jadi apa.</p>
     <a class="btn btn-cta" href="#masuk" data-act="start">Mulai ReCraft ${ic('ArrowRight', 18)}</a>
-    <p class="b">Jangan langsung dibuang. ReCraft saja.</p>${quilt()}
+    ${quilt()}
   </div></section>`;
 }
 function pCard(p) {
@@ -1155,12 +1155,12 @@ function vHow() {
     ['Edit','orange','Kustomisasi','Pilih ukuran detail (cm) dan bentuk, atur posisi motif dari kain bajumu, lalu tambahkan teks bordir lengkap dengan pratinjaunya.'],
     ['Eye','blue','Pratinjau desain','Lihat desain lengkap dan harganya sebelum kain dipotong.'],
     ['Heart','pink','Tulis ceritamu','Ceritakan arti baju itu: tahun, momen, dan kenangannya.'],
-    ['QR','purple','Atur Memory Tag','Label kain berkode QR yang dijahit di produk dan membuka ceritamu.'],
+    ['QR','purple','Tambah Memory Tag (opsional)','Label kain berkode QR yang dijahit di produk dan membuka ceritamu.'],
     ['Truck','blue','Jadwalkan penjemputan kain','Kurir ReCraft menjemput ke rumah, atau kamu antar ke studio, atau kirim sendiri lewat kurir.'],
     ['Doc','yellow','Tanda tangani surat persetujuan','Surat Pernyataan Persetujuan Hasil Produk, terisi otomatis dari pesananmu.'],
     ['Chat','purple','Bayar lewat WhatsApp','Rincian pesanan terkirim ke admin ReCraft. Admin memberi cara bayar (transfer atau QRIS) dan mengonfirmasi.'],
     ['Scissors','orange','Produksi dan quality check','Crafter menjahit dengan tangan. Kamu menyetujui foto hasil akhir dalam 2×24 jam, atau minta satu kali perbaikan.'],
-    ['Box','tq','Diterima bersama Memory Tag','Produk dikirim ke rumahmu dan ceritanya otomatis masuk ke Cerita Saya.']
+    ['Box','tq','Produk sampai di rumahmu','Produk dikirim ke rumahmu dan ceritanya otomatis masuk ke Cerita Saya.']
   ];
   return `<section class="wrap band">
     <p class="kick c-blue">Cara kerja</p><h1 class="h1">Dari baju lama sampai jadi barang kesayangan</h1>
@@ -1216,7 +1216,7 @@ function vAbout() {
   return `<section class="wrap band"><div class="grid g-2" style="gap:48px;align-items:center">
     <div><p class="kick c-tq">Tentang ReCraft</p><h1 class="h1">Kami percaya setiap kain punya cerita</h1>
       <p class="lead muted mt16">Ada baju yang terlalu berarti untuk dibuang, tapi terlalu tua untuk dipakai lagi. ReCraft hadir supaya baju itu tetap menemanimu, dalam bentuk baru.</p>
-      <p class="mt16">Crafter kami menjahit setiap pesanan dengan tangan dari kain milik pelanggan sendiri. Setiap produk membawa Memory Tag yang menyimpan foto dan cerita aslinya.</p></div>
+      <p class="mt16">Crafter kami menjahit setiap pesanan dengan tangan dari kain milik pelanggan sendiri. Produk juga bisa dilengkapi Memory Tag yang menyimpan foto dan cerita aslinya.</p></div>
     <div class="grid g-2" style="gap:14px"><div class="pimg" style="border:2px solid var(--dark);border-radius:24px">${prodImg('boneka')}</div><div class="pimg" style="border:2px solid var(--dark);border-radius:24px;margin-top:40px">${prodImg('pouch')}</div></div></div></section>
   <section class="wrap"><h2 class="h2">Nilai yang kami pegang</h2><div class="grid g-5 mt24">${vals.map(v => `<div class="vcard bg-${v[0]}"><div class="tile c-${v[0]}">${ic(v[1], 24)}</div><h3 class="h4">${v[2]}</h3><p class="sm muted">${v[3]}</p></div>`).join('')}</div></section>
   <section class="wrap band"><div class="card dash"><h2 class="h3">Tentang prototipe ini</h2><p class="muted mt8">Situs ini adalah prototipe tugas kuliah Kelompok 2. Nama pelanggan, alamat studio, angka, dan testimoni di dalamnya adalah contoh.</p></div></section>`;
@@ -1231,7 +1231,7 @@ const FAQS = [
   ['Bisa lihat desain sebelum diproduksi?','Bisa. Ada pratinjau langsung saat kustomisasi dan pratinjau lengkap sebelum bayar. Sebelum dikirim, kamu juga menyetujui foto hasil akhir.'],
   ['Bagaimana kalau aku kurang puas dengan hasilnya?','Saat quality check kamu punya waktu 2×24 jam untuk menyetujui foto hasil akhir atau meminta satu kali perbaikan.'],
   ['Bagaimana kalau kainku tidak bisa dipakai?','Kami menghubungimu sebelum memotong. Kamu bisa pilih produk yang lebih kecil, menambah kain, atau minta uang kembali penuh.'],
-  ['Apa itu Memory Tag?','Label kain berkode QR (Rp10.000) yang dijahit di setiap produk. Saat dipindai dengan kamera HP, terbuka halaman berisi foto sebelum, foto sesudah, dan ceritamu.'],
+  ['Apa itu Memory Tag?','Label kain berkode QR (Rp10.000) yang bisa kamu tambahkan ke produk, tidak wajib. Saat dipindai dengan kamera HP, terbuka halaman berisi foto sebelum, foto sesudah, dan ceritamu.'],
   ['Bagaimana cara membayar?','Pembayaran lewat WhatsApp admin ReCraft. Setelah pesanan dibuat, WhatsApp terbuka dengan rincian pesanan. Admin membalas dengan cara bayar (transfer bank atau QRIS) lalu mengonfirmasi pembayaranmu.'],
   ['Bisakah aku mengatur motif kain?','Bisa. Motif selalu dari kain bajumu sendiri. Saat kustomisasi kamu bisa menggeser, memperbesar, dan memutar motif di setiap bagian produk untuk memilih bagian kain yang tampil. Kalau mengunggah beberapa foto baju, tiap bagian bisa memakai kain yang berbeda.'],
   ['Berapa ukuran produknya?','Tote bag 30 × 35 cm sampai 45 × 45 cm, pouch 15 × 10 cm sampai 25 × 16 cm, boneka setinggi 20 sampai 35 cm. Ukuran lengkap ada di halaman setiap produk dan saat kustomisasi.'],
@@ -1292,7 +1292,7 @@ function vForgot() {
   </form></section>`;
 }
 function vOnboard() {
-  const sl = [['Upload','orange','Unggah baju lamamu','Foto baju yang ingin kamu ubah. Kami bantu cek kainnya cukup untuk produk apa saja.'],['Edit','purple','Desain sesukamu','Pilih produk, ukuran dalam cm, motif kain, sampai teks bordirnya. Pratinjau berubah langsung.'],['Heart','pink','Simpan ceritanya','Tulis kenangan di balik baju itu. Memory Tag QR atau NFC akan membukanya kapan saja.'],['Truck','blue','Kami jemput kainnya','Pilih jadwal penjemputan, tanda tangani surat persetujuan, lalu pantau prosesnya.']];
+  const sl = [['Upload','orange','Unggah baju lamamu','Foto baju yang ingin kamu ubah. Kami bantu cek kainnya cukup untuk produk apa saja.'],['Edit','purple','Desain sesukamu','Pilih produk, ukuran dalam cm, motif kain, sampai teks bordirnya. Pratinjau berubah langsung.'],['Heart','pink','Simpan ceritanya','Tulis kenangan di balik baju itu. Kalau menambah Memory Tag, ceritanya bisa dibuka lewat kode QR kapan saja.'],['Truck','blue','Kami jemput kainnya','Pilih jadwal penjemputan, centang persetujuan, lalu pantau prosesnya.']];
   const s = sl[S.onb];
   return `<section class="wrap"><div class="onb"><div class="art bg-${s[1]}">${ic(s[0], 80)}</div><p class="kick c-${s[1]}">Langkah ${S.onb + 1} dari 4</p><h1 class="h2">${s[2]}</h1><p class="lead muted mt12">${s[3]}</p>
     <div class="dots">${sl.map((x, i) => `<i class="${i === S.onb ? 'on' : ''}"></i>`).join('')}</div>
@@ -1330,15 +1330,18 @@ function vDash() {
   </section>`;
 }
 
-const FLOW = [['buat-unggah','Unggah'],['buat-material','Cek kain'],['buat-produk','Produk'],['buat-desain','Kustomisasi'],['buat-pratinjau','Pratinjau'],['buat-cerita','Cerita'],['buat-tag','Memory Tag'],['buat-penjemputan','Penjemputan'],['buat-surat','Persetujuan'],['buat-bayar','Pembayaran']];
+const FLOW = [['buat-unggah','Unggah kain'],['buat-produk','Produk'],['buat-desain','Kustomisasi'],['buat-pratinjau','Pratinjau'],['buat-cerita','Cerita'],['buat-penjemputan','Penjemputan'],['buat-bayar','Pembayaran']];
+// Alamat langkah lama (sebelum langkah digabung) diarahkan ke langkah penggantinya.
+const FLOW_OLD = { 'buat-material':'buat-unggah', 'buat-tag':'buat-cerita', 'buat-surat':'buat-penjemputan' };
 function vFlow(m, h) {
+  if (FLOW_OLD[h]) { go(FLOW_OLD[h]); return null; }
   const i = FLOW.findIndex(f => f[0] === h), d = S.draft;
   if (i < 0) { go('buat-unggah'); return null; }
   if (i > d.reached) { go(FLOW[d.reached][0]); return null; }
   const stepper = `<nav class="stepper" aria-label="Langkah membuat ReCraft">${FLOW.map((f, j) => `<button class="st ${j === i ? 'cur' : j <= d.reached ? 'done' : ''}" ${j <= d.reached && j !== i ? `data-go="${f[0]}"` : 'tabindex="-1"'} ${j === i ? 'aria-current="step"' : ''}><b>${j < d.reached && j !== i ? '✓' : j + 1}</b>${f[1]}</button>`).join('')}</nav>`;
-  const body = [fUpload, fMaterial, fProduct, fDesign, fPreview, fStory, fTag, fPickup, fAgree, fPay][i]();
-  const showSide = i >= 2 && i !== 3;
-  const nextLabel = i === 8 ? '' : i === 9 ? '' : `<button class="btn btn-pri" data-act="next">Lanjut ${ic('ArrowRight', 18)}</button>`;
+  const body = [fUpload, fProduct, fDesign, fPreview, fStory, fPickup, fPay][i]();
+  const showSide = i >= 1 && i !== 2;
+  const nextLabel = i === FLOW.length - 1 ? '' : `<button class="btn btn-pri" data-act="next">Lanjut ${ic('ArrowRight', 18)}</button>`;
   return `<section class="wrap flowhead"><div class="row sb wr"><p class="kick c-orange" style="margin:0">Buat ReCraft · Langkah ${i + 1} dari ${FLOW.length}</p><button class="linkbtn sm" data-act="cancelFlow">Batal</button></div>${stepper}
     <div class="flow ${showSide ? '' : 'full'}"><div><div class="card">${body}
       ${S.err ? `<div class="errbox mt16" role="alert">${ic('Help', 18)}${esc(S.err)}</div>` : ''}
@@ -1347,18 +1350,18 @@ function vFlow(m, h) {
 }
 function summaryCard(i) {
   const d = S.draft, p = PROD[d.product], pr = priceOf(d);
-  const lines = i >= 6 ? pr.all : pr.lines;
+  const full = i >= 4, lines = full ? pr.all : pr.lines;
   return `<div class="card col g12"><h2 class="h4">Ringkasan ReCraft</h2>
     <div class="row g12"><div class="tile" style="width:64px;height:64px;overflow:hidden">${prodImg(p.key)}</div><div><b>${p.name}</b><div class="sm muted">dari ${esc(d.garment.toLowerCase())} · ${esc(d.material)}</div><div class="sm muted">${esc(sizeText(designOf(d)))}</div></div></div>
     <div>${lines.map(l => `<div class="sumline"><span>${esc(l[0])}</span><span>${rp(l[1])}</span></div>`).join('')}</div>
-    <div class="total"><span>${i >= 6 ? 'Total' : 'Harga produk'}</span><span>${rp(i >= 6 ? pr.total : pr.productTotal)}</span></div>
+    <div class="total"><span>${full ? 'Total' : 'Harga produk'}</span><span>${rp(full ? pr.total : pr.productTotal)}</span></div>
     ${p.key === 'custom' ? '<p class="note">Harga final produk custom dikonfirmasi crafter setelah kain diperiksa.</p>' : ''}</div>`;
 }
 
 function fUpload() {
   const d = S.draft;
-  return `<h1 class="h2">Baju apa yang ingin kamu ReCraft?</h1><p class="muted mt8">Tambahkan foto kain yang jelas dan lurus dari depan. Foto ini juga dipakai sebagai motif di pratinjau desain. Kalau ingin memakai beberapa kain, unggah beberapa foto. JPG, PNG, atau WEBP, maksimal 8 MB per foto, paling banyak 4 foto.</p>
-    <label class="drop mt24" id="drop"><input type="file" accept="image/*" multiple data-ch="photos" aria-label="Pilih foto baju"><div class="tile bg-orange">${ic('Upload', 26)}</div><b>Tarik foto ke sini atau klik untuk memilih</b><span class="sm muted">${d.photos.length}/4 foto terunggah</span></label>
+  return `<h1 class="h2">Baju apa yang ingin kamu ReCraft?</h1><p class="muted mt8">Tambahkan foto kain yang jelas dan lurus dari depan. Foto ini juga dipakai sebagai motif di pratinjau desain. Kalau ingin memakai beberapa kain, unggah beberapa foto. JPG atau PNG, maksimal 8 MB per foto, paling banyak 4 foto.</p>
+    <label class="drop mt24" id="drop"><input type="file" accept="image/jpeg,image/png,.jpg,.jpeg,.png" multiple data-ch="photos" aria-label="Pilih foto baju (JPG atau PNG)"><div class="tile bg-orange">${ic('Upload', 26)}</div><b>Tarik foto ke sini atau klik untuk memilih</b><span class="sm muted">${d.photos.length}/4 foto terunggah · JPG atau PNG</span></label>
     <div class="row wr g12 mt12"><button class="btn btn-sec btn-sm" data-act="samplePhoto">${ic('Image', 16)} Pakai foto contoh (kemeja)</button></div>
     ${d.photos.length ? `<div class="thumbs mt16">${d.photos.map((p, i) => `<div class="thumb"><img src="${p.src}" alt="Foto baju ${i + 1}"><button data-act="rmPhoto" data-arg="${i}" aria-label="Hapus foto ${i + 1}">${ic('Close', 14)}</button></div>`).join('')}</div>` : ''}
     <div class="grid g-2 mt24">
@@ -1366,13 +1369,14 @@ function fUpload() {
       <label class="field"><span>Bahan</span><select class="sel" data-ch="material">${MATS.map(g => `<option ${g === d.material ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
       <label class="field"><span>Kondisi</span><select class="sel" data-ch="cond">${Object.keys(CONDS).map(g => `<option ${g === d.cond ? 'selected' : ''}>${g}</option>`).join('')}</select></label>
       <label class="field"><span>Jumlah baju</span><select class="sel" data-ch="count">${[1,2,3,4,5].map(g => `<option value="${g}" ${g === d.count ? 'selected' : ''}>${g} potong</option>`).join('')}</select></label>
-    </div>`;
+    </div>
+    ${fabricCheck(d)}`;
 }
-function fMaterial() {
-  const d = S.draft, f = fabricOf(d), max = 2;
-  return `<h1 class="h2">Cek kain</h1><p class="muted mt8">Perkiraan dari foto dan data bajumu. Crafter akan memastikan lagi saat kain tiba di studio.</p>
-    <div class="grid g-2 mt24" style="align-items:start">
-      <div class="card soft col"><div class="row g12"><div class="tile" style="width:72px;height:72px;overflow:hidden">${d.photos[0] ? `<img src="${d.photos[0].src}" alt="Foto bajumu" style="width:100%;height:100%;object-fit:cover">` : ill(GARMENTS[d.garment][1])}</div><div><b>${esc(d.count)} × ${esc(d.garment)}</b><div class="sm muted">${esc(d.material)} · ${esc(d.cond)}</div></div></div>
+function fabricCheck(d) {
+  const f = fabricOf(d), max = 2;
+  return `<h2 class="h3 mt32" id="cekKain">Cek kain</h2><p class="muted mt8">Perkiraan dari foto dan data bajumu, langsung berubah saat kamu mengganti pilihan di atas. Crafter akan memastikan lagi saat kain tiba di studio.</p>
+    <div class="grid g-2 mt16" style="align-items:start">
+      <div class="card soft col"><div class="row g12"><div class="tile" style="width:72px;height:72px;overflow:hidden">${d.photos[0] && d.photos[0].src ? `<img src="${d.photos[0].src}" alt="Foto bajumu" style="width:100%;height:100%;object-fit:cover">` : ill(GARMENTS[d.garment][1])}</div><div><b>${esc(d.count)} × ${esc(d.garment)}</b><div class="sm muted">${esc(d.material)} · ${esc(d.cond)}</div></div></div>
         <div><div class="row sb"><span class="sm b">Kain yang bisa dipakai</span><b>${m2(f)}</b></div><div class="meter mt8"><i style="width:${Math.min(100, f / max * 100)}%"></i></div></div>
         <p class="sm muted">${MAT_NOTE[d.material]}</p>${d.cond !== 'Bagus' ? `<p class="sm muted">Bagian yang bernoda, pudar, atau robek akan dihindari saat memotong.</p>` : ''}</div>
       <div><b>Produk yang cocok</b>${PRODUCTS.filter(p => S.prodOn[p.key]).map(p => { const ok = f >= p.need; return `<div class="fitrow"><div class="row g12"><div class="tile" style="width:44px;height:44px;overflow:hidden;border-radius:12px">${prodImg(p.key)}</div><div><b>${p.name}</b><div class="tiny muted">butuh ± ${m2(p.need)}</div></div></div><span class="pill ${ok ? 'soft-tq' : 'soft-grey'}">${ok ? 'Cocok' : 'Kain kurang'}</span></div>`; }).join('')}</div>
@@ -1402,12 +1406,14 @@ function fDesign() {
         <span class="lbl" style="display:block;margin-top:14px">Posisi bordir</span><div class="chips mt8">${(EMB_POS[d.product] || []).map(([k, n]) => chip('embPos', k, d.embPos === k, n)).join('')}</div></div></div>` : '';
   const stageTop = `<div class="layout drag" id="layoutBox">${layoutSVG(d, 'lv', d.motif.sel)}</div>${motifPanel(d)}`;
   return `<div class="grid g-2 dgrid" style="gap:28px;align-items:start">
-    <div><p class="kick c-orange">Langkah 4 · Kustomisasi</p><h1 class="h2">Desain ${p.name.toLowerCase()}-mu</h1>
+    <div><p class="kick c-orange">Langkah 3 · Kustomisasi</p><h1 class="h2">Desain ${p.name.toLowerCase()}-mu</h1>
       <div class="ctrl"><div class="row sb"><span class="lbl">Produk</span></div><div class="chips">${PRODUCTS.filter(x => S.prodOn[x.key] && fabricOf(d) >= x.need).map(x => chip('pickProduct', x.key, x.key === d.product, x.name)).join('')}</div></div>
       ${controls}
       <h2 class="h4 mt24">Motif kain</h2>${motifCtrl}
       ${embCtrl ? `<h2 class="h4 mt24">Bordir</h2>${embCtrl}` : ''}
       ${d.product === 'custom' ? `<div class="ctrl"><label class="field"><span>Ceritakan idemu</span><textarea class="ta" maxlength="400" placeholder="Misalnya: dompet kecil untuk kartu, pakai kain saku kemeja di bagian depan" data-in="custom">${esc(d.custom)}</textarea><span class="tiny muted">Minimal 15 karakter. Crafter akan mengirim penawaran harga.</span></label></div>` : ''}
+      <h2 class="h4 mt24">Memory Tag <span class="muted" style="font-weight:500">(opsional)</span></h2>
+      <label class="check card soft pad-s mt12" id="tagOpt"><input type="checkbox" data-ch="memTag" ${d.tag ? 'checked' : ''}><span><b>Tambahkan Memory Tag</b> <span class="sm">+${rp(TAG_PRICE)}</span><br><span class="sm muted">Label kain berkode QR yang dijahit di produk. Saat dipindai, terbuka foto sebelum, foto sesudah, dan ceritamu. Tidak perlu? Biarkan kosong dan lanjut saja.</span></span></label>
       <div class="row wr g8 mt16"><button class="btn btn-ghost btn-sm" data-act="resetDesign">${ic('Refresh', 16)} Atur ulang</button><button class="btn btn-sec btn-sm" data-act="saveDesign">Simpan desain</button></div>
     </div>
     <div class="side"><div class="stage">${stageTop}
@@ -1448,29 +1454,24 @@ function fPreview() {
     <button class="btn btn-sec btn-sm mt16" data-go="buat-desain">${ic('Edit', 16)} Ubah desain</button>`;
 }
 function fStory() {
-  const s = S.draft.story;
-  return `<h1 class="h2">Ceritakan bajumu</h1><p class="muted mt8">Cerita ini disimpan di Memory Tag dan masuk ke Cerita Saya setelah produk diterima. Kamu bisa mengeditnya kapan saja.</p>
+  const d = S.draft, s = d.story, label = d.tagLabel || s.title;
+  const tagSec = d.tag ? `<div class="grid g-2 mt24" style="gap:28px;align-items:center"><div><h2 class="h3">Memory Tag</h2><p class="muted mt8">Label kain berkode QR ini dijahit di produkmu dan membuka ceritamu.</p>
+      <ol class="col g8 mt16 sm" style="padding-left:20px;margin-bottom:0"><li>Pindai kode QR di label dengan kamera HP mana pun.</li><li>Terbuka halaman berisi foto sebelum, foto sesudah, dan ceritamu.</li><li>Cerita bisa kamu edit kapan saja dari Cerita Saya. Tag-nya tetap sama.</li></ol>
+      <label class="field mt16"><span>Tulisan di label <span class="muted" style="font-weight:500">(maks. 24 karakter)</span></span><input class="inp" maxlength="24" placeholder="${esc(s.title || 'Judul ceritamu')}" value="${esc(d.tagLabel)}" data-in="tagLabel"></label></div>
+      <div>${tagVisual('qr', label, 'draft-' + label)}<p class="note mt16" style="text-align:center">Pratinjau label Memory Tag.</p></div></div>`
+    : `<div class="card soft row g12 mt24" style="align-items:flex-start">${ic('QR', 22)}<p class="sm" style="margin:0">Kamu tidak menambahkan Memory Tag. Ceritamu tetap tersimpan di Cerita Saya. Ingin memakainya? Centang Memory Tag di langkah <a href="#buat-desain" data-go="buat-desain">Kustomisasi</a>.</p></div>`;
+  return `<h1 class="h2">Ceritakan bajumu</h1><p class="muted mt8">${d.tag ? 'Cerita ini dibuka lewat Memory Tag dan masuk' : 'Cerita ini masuk'} ke Cerita Saya setelah produk diterima. Kamu bisa mengeditnya kapan saja.</p>
     <div class="grid g-2 mt24">
       <label class="field"><span>Judul cerita</span><input class="inp" maxlength="40" placeholder="Misalnya: Hari Terakhir SMA" value="${esc(s.title)}" data-in="st-title"></label>
       <label class="field"><span>Tahun</span><input class="inp" inputmode="numeric" maxlength="4" placeholder="2024" value="${esc(s.year)}" data-in="st-year"></label>
     </div>
     <div class="ctrl"><span class="lbl">Momen</span><div class="chips mt8">${MOMENTS.map(m => `<button class="chip" data-act="moment" data-arg="${m}" aria-pressed="${s.moment === m}">${m}</button>`).join('')}</div></div>
     <label class="field mt8"><span>Ceritamu</span><textarea class="ta" maxlength="500" placeholder="Kapan baju ini dipakai? Siapa yang ada di sana? Kenapa sayang dibuang?" data-in="st-text">${esc(s.text)}</textarea><span class="tiny muted" id="stCount">${s.text.length}/500 · minimal 20 karakter</span></label>
-    <div class="ctrl"><span class="lbl">Siapa yang bisa membaca?</span><div class="chips mt8"><button class="chip" data-act="privacy" data-arg="pribadi" aria-pressed="${s.privacy === 'pribadi'}">${ic('Shield', 16)} Pribadi, hanya lewat tag</button><button class="chip" data-act="privacy" data-arg="publik" aria-pressed="${s.privacy === 'publik'}">${ic('Users', 16)} Publik di galeri ReCraft</button></div></div>`;
-}
-function fTag() {
-  const d = S.draft, label = d.tagLabel || d.story.title;
-  return `<div class="grid g-2" style="gap:28px;align-items:center"><div><h1 class="h2">Memory Tag</h1><p class="muted mt8">Setiap produk ReCraft dijahitkan Memory Tag: label kain berkode QR yang menyimpan kenangan di balik bajumu.</p>
-    <ol class="col g12 mt24" style="padding-left:20px;margin-bottom:0">
-      <li>Pindai kode QR di label dengan kamera HP mana pun.</li>
-      <li>Terbuka halaman berisi foto sebelum, foto sesudah, dan ceritamu.</li>
-      <li>Cerita bisa kamu edit kapan saja dari Cerita Saya. Tag-nya tetap sama.</li></ol>
-    <label class="field mt24"><span>Tulisan di label <span class="muted" style="font-weight:500">(maks. 24 karakter)</span></span><input class="inp" maxlength="24" placeholder="${esc(d.story.title || 'Judul ceritamu')}" value="${esc(d.tagLabel)}" data-in="tagLabel"></label>
-    <div class="card soft pad-s mt16 row sb"><span><b>Memory Tag</b><br><span class="sm muted">Sudah termasuk di setiap pesanan</span></span><b class="price">${rp(TAG_PRICE)}</b></div></div>
-    <div>${tagVisual('qr', label, 'draft-' + label)}<p class="note mt16" style="text-align:center">Pratinjau label Memory Tag.</p></div></div>`;
+    <div class="ctrl"><span class="lbl">Siapa yang bisa membaca?</span><div class="chips mt8"><button class="chip" data-act="privacy" data-arg="pribadi" aria-pressed="${s.privacy === 'pribadi'}">${ic('Shield', 16)} ${d.tag ? 'Pribadi, hanya lewat tag' : 'Pribadi, hanya untukmu'}</button><button class="chip" data-act="privacy" data-arg="publik" aria-pressed="${s.privacy === 'publik'}">${ic('Users', 16)} Publik di galeri ReCraft</button></div></div>
+    ${tagSec}`;
 }
 function fPickup() {
-  const d = S.draft, pk = d.pickup, days = pickupDays();
+  const d = S.draft, pk = d.pickup, a = d.agree, days = pickupDays();
   if (!pk.address && S.user.address) pk.address = S.user.address;
   const code = draftCode();
   let detail = '';
@@ -1485,42 +1486,34 @@ function fPickup() {
     <div class="grid g-3 mt24">${Object.entries(PICK).map(([k, t]) => `<button class="opt" data-act="pmethod" data-arg="${k}" aria-pressed="${pk.method === k}"><span class="tile bg-${k === 'jemput' ? 'blue' : k === 'antar' ? 'orange' : 'yellow'}" style="width:44px;height:44px">${ic(t[3], 22)}</span><b>${t[0]}</b><span class="sm muted">${t[2]}</span><b>${t[1] ? rp(t[1]) : 'Gratis'}</b></button>`).join('')}</div>
     ${detail}
     <div class="grid g-2 mt24" style="align-items:start">
-      <div class="card soft"><b>Checklist sebelum diserahkan</b><div class="col g8 mt12">${['Cuci dan keringkan bajunya','Kosongkan semua saku','Masukkan ke kantong atau plastik bersih','Tempel label kode pesanan di luar kantong'].map(c => `<label class="check sm"><input type="checkbox"> ${c}</label>`).join('')}</div></div>
+      <div class="card soft col g12"><b>Sebelum diserahkan</b><label class="check sm" id="readyOpt"><input type="checkbox" data-ch="ready" ${pk.ready ? 'checked' : ''}><span>Saya akan mencuci dan mengeringkan baju, mengosongkan semua saku, lalu memasukkannya ke kantong bersih yang ditempeli label kode pesanan.</span></label></div>
       <div class="card soft col" style="align-items:flex-start"><b>Label kantong</b><div style="border:2px dashed var(--dark);border-radius:12px;padding:12px 16px;background:var(--cream);transform:rotate(-1.5deg)"><div class="tiny muted">ReCraft · kode pesanan</div><div class="h4">${code}</div><div class="sm">${esc(S.user.name)} · ${PROD[d.product].name}</div></div><p class="note">Kode final muncul setelah pembayaran.</p></div>
-    </div>`;
+    </div>
+    <div class="card soft col g12 mt24"><b class="h4">Persetujuan hasil produk</b>
+      <p class="sm">Ringkasnya: kain milikmu boleh kami potong dan jahit ulang, hasil buatan tangan bisa sedikit berbeda dari pratinjau, dan kamu menyetujui foto hasil akhir dalam 2×24 jam (boleh minta 1 kali perbaikan).</p>
+      <details><summary class="sm b" style="cursor:pointer">Baca syarat lengkap</summary><ol class="sm mt8" style="padding-left:20px;margin-bottom:0">${TERMS(a.leftover).map(t => `<li>${t}</li>`).join('')}</ol></details>
+      <div><span class="lbl">Sisa kain yang masih layak</span><div class="chips mt8"><button class="chip" data-act="leftover" data-arg="kembalikan" aria-pressed="${a.leftover === 'kembalikan'}">Kembalikan bersama produk</button><button class="chip" data-act="leftover" data-arg="donasi" aria-pressed="${a.leftover === 'donasi'}">Donasikan ke program daur ulang</button></div></div>
+      <label class="check" id="agreeOpt"><input type="checkbox" data-ch="agreeOk" ${a.ok ? 'checked' : ''}><span>Saya pemilik sah kain ini dan menyetujui syarat hasil produk ReCraft.</span></label></div>`;
 }
+const TERMS = leftover => [
+  'Saya adalah pemilik sah pakaian atau kain yang saya serahkan, dan saya mengizinkan ReCraft memotong serta menjahitnya ulang menjadi produk yang saya pesan.',
+  'Saya memahami bahwa produk dibuat dengan tangan dari kain bekas, sehingga warna, motif, posisi potongan, dan tekstur bisa sedikit berbeda dari pratinjau desain.',
+  `Saya memahami bahwa kain yang sudah dipotong tidak dapat dikembalikan ke bentuk semula. Sisa kain yang masih layak akan <b>${leftover === 'donasi' ? 'didonasikan ke program daur ulang ReCraft' : 'dikembalikan bersama produk'}</b>.`,
+  'Sebelum produk dikirim, saya akan menerima foto hasil akhir dan memberikan persetujuan dalam 2×24 jam, atau meminta satu kali perbaikan. Jika tidak ada tanggapan dalam 2×24 jam, hasil dianggap disetujui.',
+  'Jika setelah diperiksa crafter kain ternyata tidak dapat digunakan, ReCraft akan menghubungi saya sebelum memotong, dan saya dapat memilih produk lain, menambah kain, atau meminta pengembalian dana penuh.',
+  'Cerita dan foto yang saya tulis hanya ditampilkan sesuai pengaturan privasi yang saya pilih.'];
+const agVia = ag => ag.via || (ag.sig || ag.typed ? 'tanda tangan' : 'centang');
 function letterHTML(x) {
-  const sig = x.signed ? (x.sig ? `<img class="sigimg" src="${x.sig}" alt="Tanda tangan">` : `<div class="sigtyped">${esc(x.typed)}</div>`) : '<div style="height:70px"></div>';
-  return `<article class="letter"><h3>SURAT PERNYATAAN PERSETUJUAN HASIL PRODUK</h3><p style="text-align:center" class="sm muted">ReCraft · Nomor: ${/^RC-/.test(x.code) ? esc(x.code) + '/SPP/RC/' + (x.at || TODAY).getFullYear() : 'dibuat setelah pembayaran'}</p>
-    <p class="mt16">Yang bertanda tangan di bawah ini:</p>
+  const ck = x.via === 'centang';
+  const sig = ck ? `<div class="sm" style="padding:14px 0">Disetujui secara elektronik dengan mencentang persetujuan<br>pukul ${jam(x.at || TODAY)}</div>` : x.signed ? (x.sig ? `<img class="sigimg" src="${x.sig}" alt="Tanda tangan">` : `<div class="sigtyped">${esc(x.typed)}</div>`) : '<div style="height:70px"></div>';
+  return `<article class="letter"><h3>${ck ? 'PERSETUJUAN HASIL PRODUK' : 'SURAT PERNYATAAN PERSETUJUAN HASIL PRODUK'}</h3><p style="text-align:center" class="sm muted">ReCraft · Nomor: ${/^RC-/.test(x.code) ? esc(x.code) + '/SPP/RC/' + (x.at || TODAY).getFullYear() : 'dibuat setelah pembayaran'}</p>
+    <p class="mt16">${ck ? 'Yang menyetujui' : 'Yang bertanda tangan'} di bawah ini:</p>
     <table><tr><td>Nama</td><td>: ${esc(x.name)}</td></tr><tr><td>Email</td><td>: ${esc(x.email)}</td></tr><tr><td>No. HP</td><td>: ${esc(x.phone || '-')}</td></tr><tr><td>Kode pesanan</td><td>: ${esc(x.code)}</td></tr><tr><td>Produk</td><td>: ${esc(x.product)}</td></tr>${x.size ? `<tr><td>Ukuran</td><td>: ${esc(x.size)}</td></tr>` : ''}${x.motif ? `<tr><td>Motif</td><td>: ${esc(x.motif)}</td></tr>` : ''}${x.emb ? `<tr><td>Bordir</td><td>: ${esc(x.emb)}</td></tr>` : ''}<tr><td>Bahan asal</td><td>: ${esc(x.from)}</td></tr></table>
     <p>dengan ini menyatakan bahwa:</p>
-    <ol><li>Saya adalah pemilik sah pakaian atau kain yang saya serahkan, dan saya mengizinkan ReCraft memotong serta menjahitnya ulang menjadi produk di atas.</li>
-    <li>Saya memahami bahwa produk dibuat dengan tangan dari kain bekas, sehingga warna, motif, posisi potongan, dan tekstur bisa sedikit berbeda dari pratinjau desain.</li>
-    <li>Saya memahami bahwa kain yang sudah dipotong tidak dapat dikembalikan ke bentuk semula. Sisa kain yang masih layak akan <b>${x.leftover === 'donasi' ? 'didonasikan ke program daur ulang ReCraft' : 'dikembalikan bersama produk'}</b>.</li>
-    <li>Sebelum produk dikirim, saya akan menerima foto hasil akhir dan memberikan persetujuan dalam 2×24 jam, atau meminta satu kali perbaikan. Jika tidak ada tanggapan dalam 2×24 jam, hasil dianggap disetujui.</li>
-    <li>Jika setelah diperiksa crafter kain ternyata tidak dapat digunakan, ReCraft akan menghubungi saya sebelum memotong, dan saya dapat memilih produk lain, menambah kain, atau meminta pengembalian dana penuh.</li>
-    <li>Cerita dan foto yang saya tulis untuk Memory Tag hanya ditampilkan sesuai pengaturan privasi yang saya pilih.</li></ol>
-    <p>Surat ini saya buat dengan sadar dan tanpa paksaan.</p>
+    <ol>${TERMS(x.leftover).map(t => `<li>${t}</li>`).join('')}</ol>
+    ${ck ? '' : '<p>Surat ini saya buat dengan sadar dan tanpa paksaan.</p>'}
     <div class="signbox mt16"><div><p>Bandung, ${tgl(x.at || TODAY)}</p>${sig}<p class="b" style="border-top:2px solid var(--dark);padding-top:4px">${esc(x.name)}</p></div></div>
-    <p class="note mt16">Tanda tangan elektronik mengacu pada Pasal 11 UU No. 11 Tahun 2008 tentang ITE. Ini template untuk prototipe, periksa kembali sebelum dipakai sungguhan.</p></article>`;
-}
-function draftLetter() {
-  const d = S.draft, a = d.agree, D = designOf(d);
-  return { code:draftCode(), name:S.user.name, email:S.user.email, phone:S.user.phone, product:PROD[d.product].name + ' (' + optSummary(d.product, d.opts) + ')', size:sizeText(D), motif:motifText(D), emb:TEXT_OK[d.product] ? embText(D) : '', from:d.count + ' × ' + d.garment + ', ' + d.material, leftover:a.leftover, signed:a.signed, sig:a.sig, typed:a.typed, at:a.at };
-}
-function fAgree() {
-  const a = S.draft.agree;
-  if (a.signed) return `<h1 class="h2">Surat persetujuan</h1><div class="okbox mt16">${ic('Check', 18)}Surat sudah ditandatangani pada ${tgl(a.at)} pukul ${jam(a.at)}.</div><div class="mt24">${letterHTML(draftLetter())}</div>
-    <div class="row wr g12 mt24"><button class="btn btn-ghost" data-act="unsign">${ic('Pen', 16)} Ubah tanda tangan</button><button class="btn btn-pri" data-act="next">Lanjut ke pembayaran ${ic('ArrowRight', 18)}</button></div>`;
-  return `<h1 class="h2">Surat persetujuan hasil produk</h1><p class="muted mt8">Baca dan tanda tangani surat ini. Isinya terisi otomatis dari pesananmu. Pembayaran baru bisa dilakukan setelah surat ditandatangani.</p>
-    <div class="mt24">${letterHTML(draftLetter())}</div>
-    <div class="ctrl mt16"><span class="lbl">Sisa kain yang masih layak</span><div class="chips mt8"><button class="chip" data-act="leftover" data-arg="kembalikan" aria-pressed="${a.leftover === 'kembalikan'}">Kembalikan bersama produk</button><button class="chip" data-act="leftover" data-arg="donasi" aria-pressed="${a.leftover === 'donasi'}">Donasikan ke program daur ulang</button></div></div>
-    <div class="ctrl"><div class="row sb wr"><span class="lbl">Tanda tangan</span><div class="seg" style="background:var(--line)" role="group" aria-label="Cara tanda tangan"><button data-act="sigMode" data-arg="gambar" aria-pressed="${a.mode === 'gambar'}" style="color:var(--dark)">Gambar</button><button data-act="sigMode" data-arg="ketik" aria-pressed="${a.mode === 'ketik'}" style="color:var(--dark)">Ketik nama</button></div></div>
-      ${a.mode === 'gambar' ? `<div class="sigpad mt12"><canvas id="sig" aria-label="Area tanda tangan"></canvas><span class="hint" id="sigHint" ${a.strokes.length ? 'hidden' : ''}>Tanda tangan di sini dengan mouse atau jari</span></div><button class="linkbtn sm mt8" data-act="sigClear">Hapus tanda tangan</button>`
-      : `<label class="field mt12"><span class="sr">Ketik nama lengkap</span><input class="inp" placeholder="Ketik nama lengkapmu" value="${esc(a.typed)}" data-in="sigTyped"></label><div class="sigtyped mt8" id="sigPrev">${esc(a.typed)}</div>`}</div>
-    <label class="check mt16"><input type="checkbox" data-ch="agreeOk" ${a.ok ? 'checked' : ''}> Saya sudah membaca dan menyetujui seluruh isi surat pernyataan ini.</label>
-    <button class="btn btn-pri mt16" data-act="sign">${ic('Pen', 18)} Tanda tangani surat</button>`;
+    <p class="note mt16">${ck ? 'Persetujuan' : 'Tanda tangan'} elektronik mengacu pada Pasal 11 UU No. 11 Tahun 2008 tentang ITE.</p></article>`;
 }
 function fPay() {
   const d = S.draft, pr = priceOf(d);
@@ -1532,7 +1525,7 @@ function fPay() {
       <li>Setelah lunas, crafter mulai memproses pesananmu.</li></ol>
     <div class="card soft mt16"><b>Rincian</b><div class="mt8">${pr.all.map(l => `<div class="sumline"><span>${esc(l[0])}</span><span>${rp(l[1])}</span></div>`).join('')}</div><div class="total"><span>Total</span><span>${rp(pr.total)}</span></div></div>
     <div class="card soft mt16"><b>Dikirim ke</b><p class="muted sm mt8">${esc(S.user.name)} · ${esc(S.user.phone || '-')}<br>${esc(d.pickup.address || S.user.address || 'Alamat di profil')}</p></div>
-    <div class="okbox mt16">${ic('Doc', 18)}Surat persetujuan sudah ditandatangani.</div>
+    <div class="okbox mt16">${ic('Check', 18)}Kamu sudah menyetujui syarat hasil produk.</div>
     <button class="btn btn-wa btn-block mt24" data-act="placeOrder" ${S.busy ? 'disabled' : ''}>${ic('Chat', 18)} ${S.busy ? 'Menyimpan pesanan…' : 'Buat pesanan dan lanjut ke WhatsApp'}</button>
     ${ADMIN_WA ? '' : '<p class="note mt8">Nomor WhatsApp admin belum diatur di website, jadi tombol WhatsApp belum bisa dibuka.</p>'}
     ${isReal() ? '<p class="note mt8">Pesanan akan disimpan ke database ReCraft.</p>' : ''}`;
@@ -1565,7 +1558,7 @@ function vOrder(m) {
   const o = findOrder(m[1]); if (!o || o.email !== S.user.email) { const w = !o && waitData('orders'); if (w) return w; go('pesanan'); return null; }
   const p = PROD[o.product];
   const D = designOf(o);
-  const spec = (OPTS[o.product] || []).map(([k, lab, ch]) => [lab, optLabel(ch[o.opts[k]]) || '-']).concat([['Ukuran detail', sizeText(D)], ['Motif', motifText(D)]]).concat(TEXT_OK[o.product] ? [['Bordir', embText(D)]] : []).concat([['Memory Tag', 'Ya' + (o.tagLabel ? ', tulisan: ' + o.tagLabel : '')], ['Penyerahan kain', PICK[o.pickup.method][0]], ['Pembayaran', o.pay === 'menunggu' ? 'Menunggu bayar (lewat WhatsApp admin)' : 'Lunas'], ['Bahan asal', o.garment + ', ' + o.material]]);
+  const spec = (OPTS[o.product] || []).map(([k, lab, ch]) => [lab, optLabel(ch[o.opts[k]]) || '-']).concat([['Ukuran detail', sizeText(D)], ['Motif', motifText(D)]]).concat(TEXT_OK[o.product] ? [['Bordir', embText(D)]] : []).concat([['Memory Tag', o.tag ? 'Ya' + (o.tagLabel ? ', tulisan: ' + o.tagLabel : '') : 'Tidak'], ['Penyerahan kain', PICK[o.pickup.method][0]], ['Pembayaran', o.pay === 'menunggu' ? 'Menunggu bayar (lewat WhatsApp admin)' : 'Lunas'], ['Bahan asal', o.garment + ', ' + o.material]]);
   const ag = o.agreement;
   return `<section class="wrap band" style="padding-top:36px"><a class="linkbtn" href="#pesanan" data-go="pesanan">${ic('ArrowLeft', 16)} Pesanan saya</a>
     <div class="row sb wr mt16"><div><h1 class="h2">${esc(o.name)}</h1><div class="row g8 mt8">${badge(o)}<span class="sm muted">${o.id} · dipesan ${tgl(o.date)}</span></div></div>${o.cancelled ? '' : `<a class="btn btn-pri" href="#lacak-${o.id}" data-go="lacak-${o.id}">Lacak pesanan</a>`}</div>
@@ -1575,7 +1568,7 @@ function vOrder(m) {
         ${o.pay === 'menunggu' ? `<div class="card col g8" style="background:#E7F8EE;border-color:#1E7D46"><b>Menunggu pembayaran</b><p class="sm">Selesaikan pembayaran lewat WhatsApp admin ReCraft.</p>${waBtn(o, 'btn-sm')}</div>` : ''}
         <div class="tblwrap"><table class="tbl"><tbody>${spec.map(s => `<tr><td class="muted" style="width:42%">${esc(s[0])}</td><td class="b">${esc(s[1])}</td></tr>`).join('')}<tr><td class="muted">Total</td><td class="b">${rp(o.total)}</td></tr></tbody></table></div></div>
       <div class="col g16">${o.story ? `<div class="card bg-pink col"><b>${ic('Heart', 18)} ${esc(o.story.title)}</b><p>“${esc(o.story.text)}”</p><span class="sm muted">${esc(o.story.moment || '')} ${esc(o.story.year || '')} · ${o.story.privacy === 'publik' ? 'Publik' : 'Pribadi'}</span></div>` : ''}
-        ${ag ? `<details class="card"><summary class="b" style="cursor:pointer">${ic('Doc', 18)} Surat persetujuan · ditandatangani ${tgl(ag.at)}</summary><div class="mt16">${letterHTML({ code:o.id, name:ag.name, email:o.email, phone:S.user.phone, product:p.name + ' (' + optSummary(o.product, o.opts) + ')', from:o.garment + ', ' + o.material, leftover:ag.leftover, size:sizeText(D), motif:motifText(D), emb:TEXT_OK[o.product] ? embText(D) : '', signed:true, sig:ag.sig, typed:ag.typed, at:ag.at })}</div></details>` : `<div class="card soft"><p class="sm muted">Pesanan lama ini dibuat sebelum surat persetujuan digital tersedia.</p></div>`}
+        ${ag ? `<details class="card"><summary class="b" style="cursor:pointer">${ic('Doc', 18)} ${agVia(ag) === 'centang' ? 'Persetujuan hasil produk · disetujui' : 'Surat persetujuan · ditandatangani'} ${tgl(ag.at)}</summary><div class="mt16">${letterHTML({ code:o.id, name:ag.name, email:o.email, phone:S.user.phone, product:p.name + ' (' + optSummary(o.product, o.opts) + ')', from:o.garment + ', ' + o.material, leftover:ag.leftover, size:sizeText(D), motif:motifText(D), emb:TEXT_OK[o.product] ? embText(D) : '', signed:true, sig:ag.sig, typed:ag.typed, at:ag.at, via:agVia(ag) })}</div></details>` : `<div class="card soft"><p class="sm muted">Pesanan lama ini dibuat sebelum surat persetujuan digital tersedia.</p></div>`}
         <div class="card soft"><b>Bantuan</b><p class="sm muted mt8">Ada masalah dengan pesanan ini? Hubungi kami lewat chat dan sebutkan kode ${o.id}.</p><button class="btn btn-sec btn-sm mt12" data-act="chat">Buka chat</button></div></div>
     </div></section>`;
 }
@@ -1602,7 +1595,7 @@ function vTrack(m) {
   if (o.step === 5) {
     const deadline = addDays(o.history.filter(x => x.s === 5).slice(-1)[0]?.at || TODAY, 2);
     if (o.qc === 'waiting') qcCard = `<div class="card col g12" style="border-color:var(--i-pink);background:var(--s-pink)"><div class="row sb wr"><b class="h4">Setujui foto hasil akhir</b><span class="pill soft-pink" style="background:#fff">Batas ${tgl(deadline)} · ${jam(deadline)}</span></div>
-      <div class="row g16 wr"><div class="pimg" style="width:min(100%,220px);border:2px solid var(--dark);border-radius:18px">${prodImg(o.product, 'Foto hasil akhir')}</div><div style="flex:1 1 220px" class="col g8"><p class="sm">Sesuai poin 4 surat persetujuan, kamu punya waktu 2×24 jam untuk menyetujui hasil ini atau meminta <b>satu kali perbaikan</b>. Jika tidak ada tanggapan, hasil dianggap disetujui.</p>
+      <div class="row g16 wr"><div class="pimg" style="width:min(100%,220px);border:2px solid var(--dark);border-radius:18px">${prodImg(o.product, 'Foto hasil akhir')}</div><div style="flex:1 1 220px" class="col g8"><p class="sm">Sesuai syarat yang kamu setujui saat memesan, kamu punya waktu 2×24 jam untuk menyetujui hasil ini atau meminta <b>satu kali perbaikan</b>. Jika tidak ada tanggapan, hasil dianggap disetujui.</p>
       ${o.revUsed ? '<p class="sm b">Kesempatan perbaikan sudah dipakai.</p>' : `<label class="field"><span class="sm">Catatan perbaikan (kalau ada)</span><textarea class="ta" id="revnote" style="min-height:70px" placeholder="Misalnya: tali dibuat sedikit lebih panjang"></textarea></label>`}
       <div class="row wr g8"><button class="btn btn-pri btn-sm" data-act="qcApprove" data-arg="${o.id}">${ic('Check', 16)} Setujui hasil</button>${o.revUsed ? '' : `<button class="btn btn-sec btn-sm" data-act="qcRevise" data-arg="${o.id}">Minta perbaikan</button>`}</div></div></div></div>`;
     if (o.qc === 'revision') qcCard = `<div class="card col g8" style="background:var(--s-orange)"><b>${ic('Scissors', 18)} Perbaikan sedang dikerjakan</b><p class="sm">Catatanmu: “${esc(o.revNote || 'tanpa catatan')}”. Foto hasil terbaru akan dikirim untuk kamu setujui lagi.</p></div>`;
@@ -1622,7 +1615,7 @@ function vTrack(m) {
 }
 
 function storyCard(s) {
-  return `<article class="pcard"><a class="pimg" href="#cerita-${s.id}" data-go="cerita-${s.id}" aria-label="Buka cerita ${esc(s.title)}">${prodImg(s.product)}</a><div class="pbody"><div class="row sb"><span class="pill soft-pink">${esc(s.moment || 'Cerita')} ${esc(s.year || '')}</span><span class="tiny muted">${ic('QR', 14)} Memory Tag</span></div><h3 class="h4">${esc(s.title)}</h3><p class="sm muted">“${esc(s.text.length > 110 ? s.text.slice(0, 108) + '…' : s.text)}”</p><a class="btn btn-sec btn-sm" href="#cerita-${s.id}" data-go="cerita-${s.id}">Baca cerita</a></div></article>`;
+  return `<article class="pcard"><a class="pimg" href="#cerita-${s.id}" data-go="cerita-${s.id}" aria-label="Buka cerita ${esc(s.title)}">${prodImg(s.product)}</a><div class="pbody"><div class="row sb"><span class="pill soft-pink">${esc(s.moment || 'Cerita')} ${esc(s.year || '')}</span>${s.tag ? `<span class="tiny muted">${ic('QR', 14)} Memory Tag</span>` : ''}</div><h3 class="h4">${esc(s.title)}</h3><p class="sm muted">“${esc(s.text.length > 110 ? s.text.slice(0, 108) + '…' : s.text)}”</p><a class="btn btn-sec btn-sm" href="#cerita-${s.id}" data-go="cerita-${s.id}">Baca cerita</a></div></article>`;
 }
 function vStories() {
   const st = myStories();
@@ -1637,9 +1630,9 @@ function vStory(m) {
       <div><div class="bas" id="bas"><div class="bas-before">${beforeImg(s.before, 'Sebelum: ' + s.from)}</div><div class="bas-after">${prodImg(s.product, 'Sesudah: ' + p.name)}</div><span class="handle">${ic('ChevronLeft', 14)}${ic('ChevronRight', 14)}</span><span class="lb" style="left:12px">Sebelum</span><span class="lb" style="right:12px">Sesudah</span><input type="range" min="0" max="100" value="50" data-in="bas" aria-label="Geser untuk membandingkan sebelum dan sesudah"></div><p class="note mt8">Geser untuk membandingkan.</p></div>
       <div class="col g16"><span class="pill soft-pink" style="align-self:flex-start">${esc(s.moment)} · ${esc(s.year)}</span>
         ${editing ? `<label class="field"><span>Judul</span><input class="inp" id="esTitle" value="${esc(s.title)}" maxlength="40"></label><label class="field"><span>Cerita</span><textarea class="ta" id="esText" maxlength="500">${esc(s.text)}</textarea></label><div class="row g8"><button class="btn btn-pri btn-sm" data-act="saveStory" data-arg="${s.id}">Simpan</button><button class="btn btn-ghost btn-sm" data-act="editStory" data-arg="">Batal</button></div>`
-        : `<h1 class="h1">${esc(s.title)}</h1><p class="lead">“${esc(s.text)}”</p><div class="row wr g8"><button class="btn btn-sec btn-sm" data-act="editStory" data-arg="${s.id}">${ic('Edit', 16)} Edit cerita</button><a class="btn btn-pri btn-sm" href="#tag-${s.id}" data-go="tag-${s.id}">${ic('QR', 16)} Buka halaman tag</a></div>`}
+        : `<h1 class="h1">${esc(s.title)}</h1><p class="lead">“${esc(s.text)}”</p><div class="row wr g8"><button class="btn btn-sec btn-sm" data-act="editStory" data-arg="${s.id}">${ic('Edit', 16)} Edit cerita</button><a class="btn btn-pri btn-sm" href="#tag-${s.id}" data-go="tag-${s.id}">${ic(s.tag ? 'QR' : 'Book', 16)} ${s.tag ? 'Buka halaman tag' : 'Buka halaman cerita'}</a></div>`}
       </div></div>
-    <div class="grid g-4 mt32">${[['Shirt','blue','Kain asalnya',s.from + ', ' + s.year],['Heart','pink','Momennya',s.moment],['Needle','orange','Diubah jadi',p.name + (o ? ' oleh ' + o.crafter : '')],['QR','purple','Sekarang','Memory Tag · ' + (s.privacy === 'publik' ? 'publik' : 'pribadi')]].map((c, i) => `<div class="vcard bg-${c[1]}"><span class="tiny muted b">Bab ${i + 1}</span><b class="h4">${c[2]}</b><p class="sm">${esc(c[3])}</p></div>`).join('')}</div></section>`;
+    <div class="grid g-4 mt32">${[['Shirt','blue','Kain asalnya',s.from + ', ' + s.year],['Heart','pink','Momennya',s.moment],['Needle','orange','Diubah jadi',p.name + (o ? ' oleh ' + o.crafter : '')],['QR','purple','Sekarang',(s.tag ? 'Memory Tag · ' : 'Cerita ') + (s.privacy === 'publik' ? 'publik' : 'pribadi')]].map((c, i) => `<div class="vcard bg-${c[1]}"><span class="tiny muted b">Bab ${i + 1}</span><b class="h4">${c[2]}</b><p class="sm">${esc(c[3])}</p></div>`).join('')}</div></section>`;
 }
 function vTag(m) {
   const s = S.stories.find(x => String(x.id) === m[1]) || S.tagCache[m[1]];
@@ -1719,9 +1712,9 @@ function vCrafter() {
   }
   const detail = sel ? `<div class="card col g16 mt24" id="crdetail"><div class="row sb wr"><div class="row g12"><div class="tile" style="width:72px;height:72px;overflow:hidden">${prodImg(sel.product)}</div><div><h2 class="h3">${esc(sel.name)}</h2><div class="sm muted">${sel.id} · ${esc(sel.customer)} · ${stepName(sel, sel.step)}</div></div></div>${badge(sel)}</div>
     <div class="grid g-3">
-      <div class="card soft col g8"><b>Spesifikasi</b><p class="sm">${esc(optSummary(sel.product, sel.opts))}<br><b>Ukuran:</b> ${esc(sizeText(designOf(sel)))}<br><b>Motif:</b> ${esc(motifText(designOf(sel)))}${TEXT_OK[sel.product] ? '<br><b>Bordir:</b> ' + esc(embText(designOf(sel))) : ''}<br>Memory Tag${sel.tagLabel ? ': ' + esc(sel.tagLabel) : ''}</p><p class="sm muted">Bahan: ${esc(sel.garment)}, ${esc(sel.material)}</p></div>
+      <div class="card soft col g8"><b>Spesifikasi</b><p class="sm">${esc(optSummary(sel.product, sel.opts))}<br><b>Ukuran:</b> ${esc(sizeText(designOf(sel)))}<br><b>Motif:</b> ${esc(motifText(designOf(sel)))}${TEXT_OK[sel.product] ? '<br><b>Bordir:</b> ' + esc(embText(designOf(sel))) : ''}<br>Memory Tag: ${sel.tag ? (sel.tagLabel ? esc(sel.tagLabel) : 'ya') : 'tidak'}</p><p class="sm muted">Bahan: ${esc(sel.garment)}, ${esc(sel.material)}</p></div>
       <div class="card soft col g8"><b>Cerita di balik kain</b><p class="sm">${sel.story ? '“' + esc(sel.story.text) + '”' : 'Pelanggan tidak menulis cerita untuk pesanan ini.'}</p></div>
-      <div class="card soft col g8"><b>Penyerahan kain dan surat</b><p class="sm">${PICK[sel.pickup.method][0]}${sel.pickup.method === 'jemput' ? '<br>' + tglh(sel.pickup.date) + ', ' + sel.pickup.slot + (sel.pickup.kurir ? '<br>Kurir: ' + esc(sel.pickup.kurir) : '') : ''}</p><span class="pill ${sel.agreement ? 'soft-tq' : 'soft-grey'}" style="align-self:flex-start">${sel.agreement ? 'Surat persetujuan ditandatangani' : 'Pesanan lama, tanpa surat digital'}</span></div>
+      <div class="card soft col g8"><b>Penyerahan kain dan persetujuan</b><p class="sm">${PICK[sel.pickup.method][0]}${sel.pickup.method === 'jemput' ? '<br>' + tglh(sel.pickup.date) + ', ' + sel.pickup.slot + (sel.pickup.kurir ? '<br>Kurir: ' + esc(sel.pickup.kurir) : '') : ''}</p><span class="pill ${sel.agreement ? 'soft-tq' : 'soft-grey'}" style="align-self:flex-start">${sel.agreement ? (agVia(sel.agreement) === 'centang' ? 'Persetujuan hasil produk dicentang' : 'Surat persetujuan ditandatangani') : 'Pesanan lama, tanpa surat digital'}</span></div>
     </div>
     <div class="grid g-2" style="align-items:start"><div class="layout card soft" style="padding:8px">${layoutSVG(sel, 'cr')}</div>${TEXT_OK[sel.product] && sel.text ? `<div class="emb">${embSVG(sel, 'ce')}</div>` : '<div></div>'}</div>
     ${sel.pay === 'menunggu' ? `<div class="okbox" style="background:var(--s-orange);color:var(--i-orange);border-color:var(--orange)">${ic('Clock', 18)}Pesanan belum dibayar. Jangan mulai produksi sebelum admin mengonfirmasi pembayaran.</div>` : ''}
@@ -1854,11 +1847,11 @@ async function placeOrder(win) {
       id = 'RC-2026-0' + n;
     } catch (e) { dbErr(e); S.busy = false; S.err = 'Pesanan gagal disimpan ke database. Periksa koneksi, lalu coba lagi.'; if (win) try { win.close(); } catch (_) {} rerender(); return; }
   } else id = 'RC-2026-L' + (S.seq++);
-  const o = { id, uid:remote ? S.user.uid : '', isNew:true, remote, pay:'menunggu', payVia:'WhatsApp', motif:JSON.parse(JSON.stringify(d.motif)), fabrics:d.photos.map(ph => ph.src === PH.kemeja ? 'kemeja' : ph.src).filter(Boolean), embFont:d.embFont, embColor:d.embColor, embPos:d.embPos, customW:d.customW, customH:d.customH, tagLabel:(d.tagLabel || d.story.title || '').trim(), name:p.name + (d.story.title ? ' · ' + d.story.title : ''), product:d.product, customer:S.user.name, email:S.user.email, date:new Date(), total:pr.total, step:0, cancelled:false, qc:'none', revUsed:false, revNote:'',
+  const o = { id, uid:remote ? S.user.uid : '', isNew:true, remote, pay:'menunggu', payVia:'WhatsApp', motif:JSON.parse(JSON.stringify(d.motif)), fabrics:d.photos.map(ph => ph.src === PH.kemeja ? 'kemeja' : ph.src).filter(Boolean), embFont:d.embFont, embColor:d.embColor, embPos:d.embPos, customW:d.customW, customH:d.customH, tagLabel:d.tag ? (d.tagLabel || d.story.title || '').trim() : '', name:p.name + (d.story.title ? ' · ' + d.story.title : ''), product:d.product, customer:S.user.name, email:S.user.email, date:new Date(), total:pr.total, step:0, cancelled:false, qc:'none', revUsed:false, revNote:'',
     accent:d.accent, text:d.text.trim(), tag:d.tag, garment:d.garment, material:d.material, opts:Object.assign({}, d.opts), crafter:'Bu Ratna', before:d.photos[0] ? (d.photos[0].src.startsWith('data:') ? d.photos[0].src : 'kemeja') : GARMENTS[d.garment][1],
     pickup:{ method:d.pickup.method, date:d.pickup.method === 'jemput' ? d.pickup.date : addDays(TODAY, 1), slot:d.pickup.slot || SLOTS[0], address:d.pickup.address || S.user.address || '', note:d.pickup.note, courier:d.pickup.courier, kurir:'', resi:'' },
     story:Object.assign({}, d.story), custom:d.custom,
-    agreement:{ name:S.user.name, at:d.agree.at, typed:d.agree.typed, sig:d.agree.sig, leftover:d.agree.leftover }, history:[{ s:0, label:'Pesanan dibuat', at:new Date() }] };
+    agreement:{ name:S.user.name, at:d.agree.at || new Date(), via:'centang', leftover:d.agree.leftover }, history:[{ s:0, label:'Pesanan dibuat', at:new Date() }] };
   if (d.photos[0] && d.photos[0].src === PH.kemeja) o.before = 'kemeja';
   o.due = addDays(o.date, d.product === 'boneka' || d.product === 'custom' ? 14 : 9);
   const story = { id, owner:S.user.email, uid:o.uid, order:id, title:d.story.title, product:d.product, from:d.garment, year:d.story.year || String(TODAY.getFullYear()), moment:d.story.moment || 'Lainnya', before:o.before, tag:d.tag, privacy:d.story.privacy, text:d.story.text, pending:true, remote };
@@ -1879,14 +1872,17 @@ async function placeOrder(win) {
   toast(remote ? 'Pesanan tersimpan di database. Lanjutkan pembayaran di WhatsApp.' : 'Pesanan dibuat. Lanjutkan pembayaran di WhatsApp.');
 }
 function validateStep(i) {
-  const d = S.draft;
-  if (i === 0 && !d.photos.length) return 'Unggah minimal satu foto baju, atau pakai foto contoh.';
-  if (i === 2 && fabricOf(d) < PROD[d.product].need) return 'Kain belum cukup untuk produk ini. Pilih produk lain atau tambah jumlah baju.';
-  if (i === 3 && d.product === 'custom' && (d.customW || d.customH) && !(+d.customW >= 5 && +d.customW <= 100 && +d.customH >= 5 && +d.customH <= 100)) return 'Isi ukuran custom dengan angka 5–100 cm untuk lebar dan tinggi, atau kosongkan keduanya.';
-  if (i === 3 && d.product === 'custom' && d.custom.trim().length < 15) return 'Ceritakan idemu minimal 15 karakter supaya crafter bisa memberi penawaran.';
-  if (i === 5) { if (d.story.title.trim().length < 3) return 'Isi judul cerita (minimal 3 karakter).'; if (d.story.text.trim().length < 20) return 'Tulis ceritamu minimal 20 karakter.'; if (d.story.year && !/^(19|20)\d\d$/.test(d.story.year)) return 'Tahun harus 4 angka, misalnya 2024.'; }
-  if (i === 7 && d.pickup.method === 'jemput') { if (!d.pickup.date) return 'Pilih tanggal penjemputan.'; if (!d.pickup.slot) return 'Pilih jam penjemputan.'; if (d.pickup.address.trim().length < 10) return 'Isi alamat penjemputan dengan lengkap.'; }
-  if (i === 8 && !d.agree.signed) return 'Tanda tangani surat persetujuan dulu.';
+  const d = S.draft, h = (FLOW[i] || [])[0];
+  if (h === 'buat-unggah') { if (!d.photos.length) return 'Unggah minimal satu foto baju, atau pakai foto contoh.'; if (d.photos.some(p => !p.src)) return 'Tunggu sebentar, foto masih diproses.'; }
+  if (h === 'buat-produk' && fabricOf(d) < PROD[d.product].need) return 'Kain belum cukup untuk produk ini. Pilih produk lain atau tambah jumlah baju.';
+  if (h === 'buat-desain' && d.product === 'custom' && (d.customW || d.customH) && !(+d.customW >= 5 && +d.customW <= 100 && +d.customH >= 5 && +d.customH <= 100)) return 'Isi ukuran custom dengan angka 5–100 cm untuk lebar dan tinggi, atau kosongkan keduanya.';
+  if (h === 'buat-desain' && d.product === 'custom' && d.custom.trim().length < 15) return 'Ceritakan idemu minimal 15 karakter supaya crafter bisa memberi penawaran.';
+  if (h === 'buat-cerita') { if (d.story.title.trim().length < 3) return 'Isi judul cerita (minimal 3 karakter).'; if (d.story.text.trim().length < 20) return 'Tulis ceritamu minimal 20 karakter.'; if (d.story.year && !/^(19|20)\d\d$/.test(d.story.year)) return 'Tahun harus 4 angka, misalnya 2024.'; }
+  if (h === 'buat-penjemputan') {
+    if (d.pickup.method === 'jemput') { if (!d.pickup.date) return 'Pilih tanggal penjemputan.'; if (!d.pickup.slot) return 'Pilih jam penjemputan.'; if (d.pickup.address.trim().length < 10) return 'Isi alamat penjemputan dengan lengkap.'; }
+    if (!d.pickup.ready) return 'Centang dulu bahwa bajumu akan disiapkan sebelum diserahkan.';
+    if (!d.agree.ok) return 'Centang persetujuan hasil produk untuk melanjutkan.';
+  }
   return '';
 }
 
@@ -1896,11 +1892,11 @@ function botReply(t) {
   if (/lama|berapa hari|produksi|kapan selesai/.test(t)) return 'Kebanyakan produk selesai 3–7 hari setelah kain tiba di studio. Boneka dan produk custom bisa sampai 14 hari.';
   if (/jemput|pickup|kurir|antar|kirim kain/.test(t)) return 'Ada tiga cara: ReCraft Pickup (kurir jemput ke rumah, Rp10.000), antar sendiri ke studio, atau kirim lewat kurir pilihanmu. Jadwal jemput bisa diubah di halaman pelacakan.';
   if (/bayar|pembayaran|transfer|whatsapp|\bwa\b|qris/.test(t)) return 'Pembayaran lewat WhatsApp admin ReCraft. Setelah pesanan dibuat, WhatsApp terbuka dengan rincian pesanan. Admin membalas dengan cara bayar (transfer bank atau QRIS) lalu mengonfirmasi pembayaranmu.';
-  if (/nfc|qr|tag|memory/.test(t)) return 'Memory Tag adalah label kain berkode QR (Rp10.000) yang dijahit di setiap produk. Pindai dengan kamera HP untuk membuka foto sebelum, sesudah, dan ceritamu.';
+  if (/nfc|qr|tag|memory/.test(t)) return 'Memory Tag adalah label kain berkode QR (Rp10.000) yang bisa kamu tambahkan saat kustomisasi, tidak wajib. Pindai dengan kamera HP untuk membuka foto sebelum, sesudah, dan ceritamu.';
   if (/ukuran|cm|besar|kecil/.test(t)) return 'Tote bag 30 × 35 cm sampai 45 × 45 cm, pouch 15 × 10 cm sampai 25 × 16 cm, boneka 14 × 20 cm sampai 23 × 35 cm. Produk custom boleh isi ukuran sendiri.';
   if (/motif|corak|batik|kotak|bunga/.test(t)) return 'Motif selalu dari kain bajumu sendiri. Saat kustomisasi kamu bisa menggeser, memperbesar, dan memutar motif di setiap bagian produk. Kalau mengunggah beberapa foto baju, tiap bagian bisa memakai kain yang berbeda.';
   if (/bordir|sulam/.test(t)) return 'Teks bordir maksimal 14 karakter (+Rp10.000) dengan huruf kaligrafi. Kamu bisa memilih jenis huruf, warna benang, dan posisinya, lengkap dengan pratinjau gambar.';
-  if (/surat|persetujuan|tanda tangan/.test(t)) return 'Sebelum bayar, kamu menandatangani Surat Pernyataan Persetujuan Hasil Produk. Isinya izin memotong kain, catatan bahwa hasil buatan tangan bisa sedikit berbeda, dan persetujuan foto hasil akhir dalam 2×24 jam (boleh minta 1x perbaikan).';
+  if (/surat|persetujuan|tanda tangan/.test(t)) return 'Sebelum bayar, kamu cukup mencentang persetujuan hasil produk di langkah Penjemputan. Isinya izin memotong kain, catatan bahwa hasil buatan tangan bisa sedikit berbeda, dan persetujuan foto hasil akhir dalam 2×24 jam (boleh minta 1x perbaikan).';
   if (/harga|biaya|berapa|mahal|murah/.test(t)) return 'Harga mulai dari Rp15.000 (scrunchie), Rp35.000 (pouch), Rp49.000 (tote bag), dan Rp65.000 (boneka). Produk custom harganya sesuai ide dan dikonfirmasi crafter.';
   if (/bahan|kain|baju apa|jenis/.test(t)) return 'Hampir semua kain bisa: kaos, kemeja, jeans, gaun, jaket, batik, kebaya, sampai seragam sekolah. Di langkah Cek Kain kamu bisa lihat produk apa yang cocok.';
   if (/lacak|status|pesanan|order/.test(t)) return 'Buka Pesanan Saya lalu pilih Lacak. Semua status muncul lengkap dengan tanggal dan jamnya.';
@@ -1961,23 +1957,9 @@ const ACT = {
   pdate(iso) { S.draft.pickup.date = new Date(iso); rerender(); },
   pslot(s) { S.draft.pickup.slot = s; rerender(); },
   leftover(v) { S.draft.agree.leftover = v; rerender(); },
-  sigMode(m) { S.draft.agree.mode = m; rerender(); },
-  sigClear() { S.draft.agree.strokes = []; rerender(); },
-  sign() {
-    const a = S.draft.agree;
-    if (a.mode === 'gambar') { const pts = a.strokes.reduce((s, x) => s + x.length, 0); if (pts < 8) { S.err = 'Buat tanda tanganmu di kotak yang tersedia.'; rerender(); return; } }
-    else if (a.typed.trim().length < 3) { S.err = 'Ketik nama lengkapmu sebagai tanda tangan.'; rerender(); return; }
-    if (!a.ok) { S.err = 'Centang pernyataan bahwa kamu sudah membaca dan menyetujui surat ini.'; rerender(); return; }
-    const c = document.getElementById('sig');
-    a.sig = a.mode === 'gambar' && c ? c.toDataURL('image/png') : null;
-    if (a.mode !== 'gambar') a.sig = null;
-    a.signed = true; a.at = new Date(); S.err = '';
-    toast('Surat persetujuan sudah ditandatangani.'); rerender();
-  },
-  unsign() { const a = S.draft.agree; a.signed = false; a.strokes = []; a.sig = null; a.ok = false; S.draft.reached = Math.min(S.draft.reached, 8); rerender(); },
   placeOrder() {
     if (S.busy) return;
-    if (!S.draft.agree.signed) { S.err = 'Tanda tangani surat persetujuan dulu.'; go('buat-surat'); return; }
+    if (!S.draft.agree.ok || !S.draft.pickup.ready) { S.err = 'Centang persiapan baju dan persetujuan hasil produk dulu.'; go('buat-penjemputan'); return; }
     let win = null;
     if (ADMIN_WA) { try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Menyiapkan pesan WhatsApp untuk admin ReCraft…</p>'); } catch (e) { win = null; } }
     S.busy = true; S.err = ''; rerender(); placeOrder(win);
@@ -2069,24 +2051,25 @@ const IN = {
   motifNote(t) { S.draft.motif.note = t.value; const m = document.getElementById('stMotif'); if (m) m.textContent = motifText(designOf(S.draft)); },
   tagLabel(t) { S.draft.tagLabel = t.value; const el = document.getElementById('mtagTitle'); if (el) el.textContent = t.value || S.draft.story.title || 'Ceritamu'; },
   custom(t) { S.draft.custom = t.value; },
-  'st-title'(t) { S.draft.story.title = t.value; },
+  'st-title'(t) { S.draft.story.title = t.value; const el = document.getElementById('mtagTitle'); if (el && !S.draft.tagLabel) el.textContent = t.value || 'Ceritamu'; },
   'st-year'(t) { S.draft.story.year = t.value.replace(/\D/g, ''); if (t.value !== S.draft.story.year) t.value = S.draft.story.year; },
   'st-text'(t) { S.draft.story.text = t.value; const c = document.getElementById('stCount'); if (c) c.textContent = t.value.length + '/500 · minimal 20 karakter'; },
   'p-address'(t) { S.draft.pickup.address = t.value; },
   'p-note'(t) { S.draft.pickup.note = t.value; },
-  sigTyped(t) { S.draft.agree.typed = t.value; const p = document.getElementById('sigPrev'); if (p) p.textContent = t.value; },
   bas(t) { const b = document.getElementById('bas'); if (b) b.style.setProperty('--p', t.value + '%'); },
   uQ(t) { S.uQ = t.value; const pos = t.selectionStart; rerender(); const n = document.getElementById('uQ'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } },
   aQ(t) { S.aQ = t.value; const pos = t.selectionStart; rerender(); const n = document.getElementById('aQ'); if (n) { n.focus(); n.setSelectionRange(pos, pos); } }
 };
 const CH = {
   photos(t) { addFiles(t.files); t.value = ''; },
-  garment(t) { S.draft.garment = t.value; },
-  material(t) { S.draft.material = t.value; },
-  cond(t) { S.draft.cond = t.value; },
-  count(t) { S.draft.count = +t.value; },
+  garment(t) { S.draft.garment = t.value; rerender(); },
+  material(t) { S.draft.material = t.value; rerender(); },
+  cond(t) { S.draft.cond = t.value; rerender(); },
+  count(t) { S.draft.count = +t.value; rerender(); },
   courier(t) { S.draft.pickup.courier = t.value; },
-  agreeOk(t) { S.draft.agree.ok = t.checked; },
+  agreeOk(t) { S.draft.agree.ok = t.checked; S.draft.agree.at = t.checked ? new Date() : null; if (t.checked && S.err) { S.err = ''; rerender(); } },
+  ready(t) { S.draft.pickup.ready = t.checked; if (t.checked && S.err) { S.err = ''; rerender(); } },
+  memTag(t) { S.draft.tag = t.checked ? 'qr' : ''; toast(t.checked ? 'Memory Tag ditambahkan (+' + rp(TAG_PRICE) + ').' : 'Memory Tag tidak dipakai.'); },
   aStatus(t) { S.aStatus = t.value; rerender(); },
   kurir(t) { const o = findOrder(t.dataset.id); o.pickup.kurir = t.value; saveOrder(o); if (t.value) { notify(o, 'Kurir ' + t.value + ' akan menjemput kainmu ' + tglh(o.pickup.date) + ', ' + o.pickup.slot + '.', 'Truck', 'blue'); toast('Kurir ' + t.value + ' ditugaskan ke ' + o.id + '.'); } rerender(); },
   prodOn(t) { const k = t.dataset.id; S.prodOn[k] = t.checked; if (isReal()) FB.db.collection('settings').doc('products').set({ [k]:t.checked }, { merge:true }).catch(dbErr); toast(PROD[k].name + (t.checked ? ' diaktifkan.' : ' dimatikan.') + (FB.ok && !isReal() ? ' Perubahan ini hanya di perangkat ini; masuk dengan akun asli untuk menyimpannya.' : '')); },
@@ -2096,7 +2079,7 @@ function addFiles(files) {
   const d = S.draft; let bad = '';
   [...(files || [])].forEach(f => {
     if (d.photos.length >= 4) { bad = 'Maksimal 4 foto.'; return; }
-    if (!/^image\//.test(f.type)) { bad = 'File "' + f.name + '" bukan gambar. Pakai JPG, PNG, atau WEBP.'; return; }
+    if (!/^image\/(jpeg|png)$/.test(f.type) && !(!f.type && /\.(jpe?g|png)$/i.test(f.name))) { bad = 'File "' + f.name + '" tidak bisa dipakai. Pakai foto berformat JPG atau PNG.'; return; }
     if (f.size > 8 * 1024 * 1024) { bad = 'File "' + f.name + '" lebih dari 8 MB.'; return; }
     const ph = { name:f.name, src:'' }; d.photos.push(ph);
     const r = new FileReader(); r.onload = () => { compressImage(r.result, 640).then(u => { ph.src = u; if (flowIdx() === 0) rerender(); }); }; r.readAsDataURL(f);
@@ -2244,25 +2227,10 @@ function render(keep) {
   app.innerHTML = html;
   renderChrome(h);
   if (h === 'jelajahi') applyExplore();
-  if (h === 'buat-surat') mountSig();
   if (h === 'buat-desain') mountLayout();
   if (h === 'buat-unggah') mountDrop();
   document.title = 'ReCraft · ' + (TITLES[h] || (h.startsWith('buat-') ? 'Buat ReCraft' : h.startsWith('lacak-') ? 'Lacak Pesanan' : h.startsWith('cerita-') ? 'Cerita' : h.startsWith('tag-') ? 'Memory Tag' : h.startsWith('produk-') ? 'Produk' : 'Setiap Kain Punya Cerita'));
   window.scrollTo(0, keep || same ? y : 0);
-}
-function mountSig() {
-  const c = document.getElementById('sig'); if (!c) return;
-  const A = S.draft.agree, r = c.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
-  c.width = Math.max(1, r.width * dpr); c.height = Math.max(1, r.height * dpr);
-  const x = c.getContext('2d'); x.scale(dpr, dpr); x.lineWidth = 2.6; x.lineCap = 'round'; x.lineJoin = 'round'; x.strokeStyle = '#302D3D';
-  const W = r.width, H = r.height;
-  A.strokes.forEach(st => { x.beginPath(); st.forEach((p, i) => i ? x.lineTo(p[0] * W, p[1] * H) : x.moveTo(p[0] * W, p[1] * H)); if (st.length === 1) x.lineTo(st[0][0] * W + 0.5, st[0][1] * H); x.stroke(); });
-  let cur = null;
-  const pt = e => { const b = c.getBoundingClientRect(); return [(e.clientX - b.left) / b.width, (e.clientY - b.top) / b.height]; };
-  c.addEventListener('pointerdown', e => { e.preventDefault(); try { c.setPointerCapture(e.pointerId); } catch (_) {} cur = [pt(e)]; A.strokes.push(cur); const hint = document.getElementById('sigHint'); if (hint) hint.hidden = true; x.beginPath(); x.moveTo(cur[0][0] * W, cur[0][1] * H); x.lineTo(cur[0][0] * W + 0.5, cur[0][1] * H); x.stroke(); });
-  c.addEventListener('pointermove', e => { if (!cur) return; const p = pt(e), q = cur[cur.length - 1]; cur.push(p); x.beginPath(); x.moveTo(q[0] * W, q[1] * H); x.lineTo(p[0] * W, p[1] * H); x.stroke(); });
-  const end = () => { cur = null; };
-  c.addEventListener('pointerup', end); c.addEventListener('pointercancel', end); c.addEventListener('pointerleave', end);
 }
 function mountDrop() {
   const z = document.getElementById('drop'); if (!z) return;
