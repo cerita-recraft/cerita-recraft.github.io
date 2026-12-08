@@ -268,6 +268,18 @@ p{margin:0}
 .stage-from img,.stage-from svg{width:34px;height:34px;border-radius:9px;object-fit:cover;background:var(--s-blue)}
 .stage-bot{padding:16px 20px;display:flex;flex-direction:column;gap:10px}
 
+.v3d{border:2px solid var(--dark);border-radius:var(--r-l);background:radial-gradient(circle at 50% 38%,#fff 0,var(--cream) 72%);overflow:hidden}
+.v3d-stage{position:relative;height:420px;touch-action:pan-y;cursor:grab;user-select:none}
+.v3d-stage.drag{cursor:grabbing}
+.v3d-stage canvas{display:block;width:100%!important;height:100%!important}
+.v3d-msg{position:absolute;inset:0;display:grid;place-items:center;padding:24px;text-align:center;color:var(--muted);font-weight:600;font-size:14px}
+.v3d-msg[hidden]{display:none}
+.v3d-msg span{display:inline-flex;gap:8px;align-items:center;max-width:360px}
+.v3d-tag{position:absolute;top:12px;left:12px;background:var(--dark);color:#fff;font-weight:800;font-size:12px;border-radius:999px;padding:4px 10px;pointer-events:none}
+.v3d-bar{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 16px;border-top:2px dashed var(--border);background:var(--white)}
+.v3d-btns{display:flex;gap:6px;flex-wrap:wrap}.v3d-btns .btn{padding:0 12px}
+.v3d-bar .btn[aria-pressed=true]{background:var(--s-yellow)}
+@media(max-width:560px){.v3d-stage{height:320px}}
 @media(max-width:560px){.dgrid>.side{order:-1}.dgrid .stage{max-width:340px;margin:0 auto}}
 .ctrl{padding:16px 0;border-bottom:2px dashed var(--border)}
 .ctrl:last-child{border:0}
@@ -1041,6 +1053,265 @@ function waText(o) {
 const waLink = o => ADMIN_WA ? 'https://wa.me/' + ADMIN_WA + '?text=' + encodeURIComponent(waText(o)) : '';
 const waBtn = (o, cls) => ADMIN_WA ? `<a class="btn btn-wa ${cls || ''}" href="${waLink(o)}" target="_blank" rel="noopener">${ic('Chat', 18)} Bayar lewat WhatsApp</a>` : `<button class="btn btn-sec ${cls || ''}" disabled>Nomor WhatsApp admin belum diatur</button>`;
 
+/* ---------- pratinjau 3D (versi 1.4) ----------
+   Model dibentuk dari bentuk sederhana memakai three.js, lalu diberi motif dari foto kain pelanggan
+   dengan posisi, ukuran, dan putaran motif yang sama seperti di gambar 2D. */
+const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
+const V3D_OK = { tote:true, pouch:true, scrunchie:true };
+const INK = '#302D3D';
+let V3 = null, threeLib = null;
+function loadThree() { return threeLib || (threeLib = import(THREE_URL).catch(e => { threeLib = null; throw e; })); }
+function stop3D() {
+  if (!V3) return;
+  const v = V3; V3 = null;
+  cancelAnimationFrame(v.raf || 0);
+  try { v.ro && v.ro.disconnect(); } catch (_) {}
+  try { v.dispose && v.dispose(); } catch (_) {}
+}
+const loadImg = src => new Promise((res, rej) => { const i = new Image(); i.onload = () => res(i); i.onerror = rej; i.src = src; });
+const tileCache = new Map();
+async function tileFor(src) {
+  if (!src) return null;
+  if (tileCache.has(src)) return tileCache.get(src);
+  let c = null;
+  try {
+    const img = await loadImg(src), N = 240, s = Math.max(N / img.width, N / img.height);
+    c = document.createElement('canvas'); c.width = c.height = N;
+    c.getContext('2d').drawImage(img, (N - img.width * s) / 2, (N - img.height * s) / 2, img.width * s, img.height * s);
+  } catch (e) { c = null; }
+  if (tileCache.size > 12) tileCache.clear();
+  tileCache.set(src, c); return c;
+}
+// Kanvas untuk satu bidang kain. Satuannya sama dengan gambar 2D (viewBox 360 × 340).
+function sheet(x0, y0, w, h, px) {
+  const k = (px || 1024) / Math.max(w, h), c = document.createElement('canvas');
+  c.width = Math.max(8, Math.round(w * k)); c.height = Math.max(8, Math.round(h * k));
+  const g = c.getContext('2d'), S0 = () => g.setTransform(k, 0, 0, k, -x0 * k, -y0 * k);
+  return { c, g, k, x0, y0, w, h, S0 };
+}
+function paintPart(sh, D, part, tile, clip) {
+  const g = sh.g; g.save(); sh.S0();
+  if (clip) { g.beginPath(); clip(g); g.clip(); }
+  if (!tile) { g.fillStyle = '#9CB3D6'; g.fillRect(sh.x0 - 5, sh.y0 - 5, sh.w + 10, sh.h + 10); g.restore(); return; }
+  const p = posOf(D, part), s = +p.s || 1;
+  g.translate(180 + p.x, 170 + p.y); g.rotate((+p.r || 0) * Math.PI / 180); g.scale(s, s); g.translate(-180, -170);
+  g.fillStyle = g.createPattern(tile, 'repeat'); g.fillRect(-6000, -6000, 12000, 12000); g.restore();
+}
+function strokeLine(sh, pts, width, dash, alpha) {
+  const g = sh.g; g.save(); sh.S0(); g.globalAlpha = alpha == null ? 1 : alpha; g.strokeStyle = INK; g.lineWidth = width; g.lineCap = 'round';
+  if (dash) g.setLineDash(dash);
+  g.beginPath(); pts.forEach((p, i) => i ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])); g.stroke(); g.restore();
+}
+function embPaint(sh, D, x, y, maxW, anchor) {
+  const s = D.text.trim(); if (!s) return;
+  const f = FONTS[D.embFont], fs = Math.max(12, Math.min(26, Math.floor(maxW / Math.max(3, s.length) / 0.58 * f[3])));
+  const th = THREADS[D.embColor][1], edge = D.embColor === 'putih' ? INK : hexMix(th, INK, 0.5), g = sh.g;
+  g.save(); sh.S0(); g.font = `${f[2]} ${fs}px ${f[1]}`; g.textAlign = anchor === 'end' ? 'right' : 'center'; g.lineJoin = 'round';
+  g.lineWidth = 2.2; g.strokeStyle = edge; g.strokeText(s, x, y); g.fillStyle = th; g.fillText(s, x, y); g.restore();
+}
+async function fontsReady(D) {
+  if (!D.text.trim() || !document.fonts) return;
+  const f = FONTS[D.embFont];
+  await Promise.race([document.fonts.load(`${f[2]} 24px ${f[1]}`).catch(() => {}), new Promise(r => setTimeout(r, 800))]);
+}
+
+/* bahan dan bentuk dasar */
+function tex3(T, sh) { const t = new T.CanvasTexture(sh.c); t.colorSpace = T.SRGBColorSpace; t.anisotropy = 8; return t; }
+const cloth = (T, sh, extra) => new T.MeshStandardMaterial(Object.assign({ map:tex3(T, sh), roughness:0.92, metalness:0 }, extra || {}));
+function bentPlane(T, w, h, sx, sy, fn) {
+  const geo = new T.PlaneGeometry(w, h, sx, sy), p = geo.attributes.position;
+  for (let i = 0; i < p.count; i++) { const v = fn(p.getX(i), p.getY(i)); p.setXYZ(i, v[0], v[1], v[2]); }
+  geo.computeVertexNormals(); return geo;
+}
+function addPanel(T, grp, geo, mat, lining) {
+  grp.add(new T.Mesh(geo, mat));
+  if (lining) grp.add(new T.Mesh(geo, new T.MeshStandardMaterial({ color:lining, roughness:0.95, side:T.BackSide })));
+}
+function seam(T, grp, pts, r, color) {
+  const curve = new T.CatmullRomCurve3(pts.map(p => new T.Vector3(p[0], p[1], p[2])), false, 'catmullrom', 0.05);
+  grp.add(new T.Mesh(new T.TubeGeometry(curve, Math.max(8, pts.length * 6), r, 6, false), new T.MeshStandardMaterial({ color:color || INK, roughness:0.7 })));
+}
+// Kurva tali dengan panjang tertentu (cm): tinggi lengkung dicari sampai panjangnya pas.
+function strapCurve(T, xa, xb, y, z, len) {
+  const mk = c => new T.CubicBezierCurve3(new T.Vector3(xa, y, z), new T.Vector3(xa, y + c, z), new T.Vector3(xb, y + c, z), new T.Vector3(xb, y, z));
+  let lo = 0, hi = len;
+  for (let i = 0; i < 24; i++) { const mid = (lo + hi) / 2; if (mk(mid).getLength() < len) lo = mid; else hi = mid; }
+  return mk((lo + hi) / 2);
+}
+const optName = (D, k) => { const row = (OPTS[D.product] || []).find(o => o[0] === k); return row && row[2][D.opts[k]] ? row[2][D.opts[k]][0] : ''; };
+
+/* ---------- Tote bag ---------- */
+async function toteModel(T, D, tiles) {
+  const grp = new T.Group(), shape = optName(D, 'bentuk'), wide = shape === 'Lebar', bucket = shape === 'Bucket';
+  const [W, H] = sizeDims(D), x1 = wide ? 50 : 70, x2 = wide ? 310 : 290, wu = x2 - x1, cm = W / wu, U = 1 / cm;
+  const dep = wide ? 10 : bucket ? 11 : 2.4, bul = wide ? 2 : bucket ? 2.6 : 3.4;
+  const tap = t => bucket ? 1 - 0.13 * Math.pow(t, 2.4) : 1;
+  const bulge = (u, t) => bul * (1 - Math.pow(2 * u / W, 2)) * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.08)), 0.75);
+  const tOf = y => (H / 2 - y) / H;
+  const yAlas = 255, embOn = D.embPos === 'saku' && optName(D, 'saku') !== 'Saku luar' ? 'depan' : D.embPos;
+  // bidang depan & belakang
+  const face = front => { const sh = sheet(x1, 115, wu, 185, 1024);
+    paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'alas', tiles.alas, g => g.rect(x1 - 5, yAlas, wu + 10, 60));
+    strokeLine(sh, [[x1 - 5, yAlas], [x2 + 5, yAlas]], 3); strokeLine(sh, [[x1 + 8, 126], [x2 - 8, 126]], 1.6, [5, 4], 0.55);
+    if (front && embOn === 'depan') embPaint(sh, D, 180, 152, 150);
+    if (front && embOn === 'bawah') embPaint(sh, D, x2 - 22, 245, 90, 'end');
+    return sh; };
+  addPanel(T, grp, bentPlane(T, W, H, 28, 28, (u, y) => { const t = tOf(y); return [u * tap(t), y, dep / 2 + bulge(u, t)]; }), cloth(T, face(true)), '#F3E9DA');
+  addPanel(T, grp, bentPlane(T, W, H, 28, 28, (u, y) => { const t = tOf(y); return [-u * tap(t), y, -(dep / 2 + bulge(u, t))]; }), cloth(T, face(false)), '#F3E9DA');
+  // sisi (lipatan samping) & alas
+  const side = () => { const sh = sheet(0, 115, dep * U, 185, 512); paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'alas', tiles.alas, g => g.rect(-5, yAlas, dep * U + 10, 60)); strokeLine(sh, [[-5, yAlas], [dep * U + 5, yAlas]], 3); return sh; };
+  addPanel(T, grp, bentPlane(T, dep, H, 4, 28, (u, y) => [W / 2 * tap(tOf(y)), y, -u]), cloth(T, side()), '#F3E9DA');
+  addPanel(T, grp, bentPlane(T, dep, H, 4, 28, (u, y) => [-W / 2 * tap(tOf(y)), y, u]), cloth(T, side()), '#F3E9DA');
+  const bot = sheet(x1, 260, wu, dep * U, 512); paintPart(bot, D, 'alas', tiles.alas);
+  addPanel(T, grp, bentPlane(T, W, dep, 16, 2, (u, v) => [u * tap(1), -H / 2, v]), cloth(T, bot), '#F3E9DA');
+  // saku luar
+  if (optName(D, 'saku') === 'Saku luar') {
+    const sk = sheet(140, 165, 80, 66, 512), rr = g => { if (g.roundRect) g.roundRect(140, 165, 80, 66, 6); else g.rect(140, 165, 80, 66); };
+    paintPart(sk, D, 'saku', tiles.saku, rr);
+    const g = sk.g; g.save(); sk.S0(); g.beginPath(); rr(g); g.lineWidth = 4; g.strokeStyle = INK; g.stroke(); g.restore();
+    strokeLine(sk, [[146, 176], [214, 176]], 1.6, [5, 4], 0.55);
+    if (embOn === 'saku') embPaint(sk, D, 180, 210, 70);
+    const cy = H / 2 - (198 - 115) * cm, pw = 80 * cm, ph = 66 * cm;
+    const m = new T.MeshStandardMaterial({ map:tex3(T, sk), roughness:0.92, transparent:true, alphaTest:0.5 });
+    grp.add(new T.Mesh(bentPlane(T, pw, ph, 10, 10, (u, v) => { const y = cy + v, t = tOf(y); return [u * tap(t), y, dep / 2 + bulge(u, t) + 0.12]; }), m));
+  }
+  // tali
+  const L = optName(D, 'tali') === 'Pendek' ? 45 : 60, ea = W / 2 - Math.min(10, W * 0.24), r = 0.85;
+  const ts = sheet(x1 + 20, 40, L * U, 2 * Math.PI * r * U, 1024); paintPart(ts, D, 'tali', tiles.tali);
+  const tMat = new T.MeshStandardMaterial({ map:tex3(T, ts), roughness:0.92 });
+  [1, -1].forEach(sgn => {
+    const z = sgn * (dep / 2 + 0.55), m = new T.Mesh(new T.TubeGeometry(strapCurve(T, -ea, ea, H / 2 - 2.2, z, L), 80, r, 10, false), tMat);
+    m.scale.z = 1; grp.add(m);
+  });
+  // garis tepi supaya senada dengan gaya gambar ReCraft
+  const top = H / 2, rim = [[-W / 2, top, dep / 2], [W / 2, top, dep / 2], [W / 2, top, -dep / 2], [-W / 2, top, -dep / 2], [-W / 2, top, dep / 2]];
+  for (let i = 0; i < 4; i++) seam(T, grp, [rim[i], rim[i + 1]], 0.22);
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => seam(T, grp, Array.from({ length:9 }, (_, i) => { const t = i / 8; return [sx * W / 2 * tap(t), top - t * H, sz * dep / 2]; }), 0.18));
+  return grp;
+}
+
+/* ---------- Pouch ---------- */
+async function pouchModel(T, D, tiles) {
+  const grp = new T.Group(), [W, H] = sizeDims(D), cm = W / 260, U = 1 / cm, dep = Math.max(3.5, H * 0.42), bul = H * 0.1;
+  const tOf = y => (H / 2 - y) / H, dz = t => 0.9 + (dep - 0.9) * Math.pow(t, 0.7), tap = t => 1 - 0.07 * Math.pow(t, 6) - 0.04 * Math.pow(1 - t, 8);
+  const bulge = (u, t) => bul * (1 - Math.pow(2 * u / W, 2)) * Math.pow(Math.sin(Math.PI * t), 0.8);
+  const face = front => { const sh = sheet(50, 120, 260, 150, 1024);
+    paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'atas', tiles.atas, g => g.rect(40, 110, 280, 48)); paintPart(sh, D, 'bawah', tiles.bawah, g => g.rect(40, 232, 280, 50));
+    strokeLine(sh, [[40, 158], [320, 158]], 2.5); strokeLine(sh, [[40, 232], [320, 232]], 2.5);
+    if (front && D.embPos === 'pojok') embPaint(sh, D, 292, 222, 110, 'end'); else if (front) embPaint(sh, D, 180, 202, 170);
+    return sh; };
+  const lin = optName(D, 'lapisan') === 'Lapisan katun' ? '#F3E9DA' : '#D8CBB8';
+  addPanel(T, grp, bentPlane(T, W, H, 26, 20, (u, y) => { const t = tOf(y); return [u * tap(t), y, dz(t) / 2 + bulge(u, t)]; }), cloth(T, face(true)), lin);
+  addPanel(T, grp, bentPlane(T, W, H, 26, 20, (u, y) => { const t = tOf(y); return [-u * tap(t), y, -(dz(t) / 2 + bulge(u, t))]; }), cloth(T, face(false)), lin);
+  const side = () => { const sh = sheet(0, 120, dep * U, 150, 512); paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'bawah', tiles.bawah, g => g.rect(-5, 232, dep * U + 10, 50)); return sh; };
+  [1, -1].forEach(sx => addPanel(T, grp, bentPlane(T, 1, H, 4, 20, (u, y) => { const t = tOf(y); return [sx * W / 2 * tap(t), y, -sx * u * dz(t)]; }), cloth(T, side()), lin));
+  const bot = sheet(50, 240, 260, dep * U, 512); paintPart(bot, D, 'bawah', tiles.bawah);
+  addPanel(T, grp, bentPlane(T, W, dep, 16, 2, (u, v) => [u * tap(1), -H / 2, v]), cloth(T, bot), lin);
+  // ritsleting
+  const zs = sheet(0, 0, 400, 20, 1024); zs.g.fillStyle = '#D9B46A'; zs.g.fillRect(0, 0, zs.c.width, zs.c.height);
+  strokeLine(zs, [[0, 10], [400, 10]], 3, [3, 3]);
+  const zip = new T.Mesh(new T.BoxGeometry(W * tap(0) + 0.3, 0.9, 1.25), new T.MeshStandardMaterial({ map:tex3(T, zs), roughness:0.6 }));
+  zip.position.y = H / 2 + 0.25; grp.add(zip);
+  if (optName(D, 'tarikan') === 'Logam') {
+    const pull = new T.Mesh(new T.BoxGeometry(1.1, 2.4, 0.35), new T.MeshStandardMaterial({ color:'#C8C8C8', roughness:0.3, metalness:0.8 }));
+    pull.position.set(W / 2 * 0.86, H / 2 - 0.9, 0.9); pull.rotation.z = 0.25; grp.add(pull);
+  } else {
+    const rb = sheet(0, 0, 40, 110, 256); paintPart(rb, D, 'tarikan', tiles.tarikan);
+    const g = rb.g; g.save(); rb.S0(); g.lineWidth = 3; g.strokeStyle = INK; g.strokeRect(1.5, 1.5, 37, 107); g.restore();
+    const rib = new T.Mesh(new T.PlaneGeometry(1.3, 3.6), new T.MeshStandardMaterial({ map:tex3(T, rb), roughness:0.92, side:T.DoubleSide }));
+    rib.position.set(W / 2 * 0.88, H / 2 - 1.3, 0.75); rib.rotation.set(0.15, 0.1, 0.32); grp.add(rib);
+  }
+  [[1, 1], [1, -1], [-1, 1], [-1, -1]].forEach(([sx, sz]) => seam(T, grp, Array.from({ length:9 }, (_, i) => { const t = i / 8; return [sx * W / 2 * tap(t), H / 2 - t * H, sz * dz(t) / 2]; }), 0.12));
+  return grp;
+}
+
+/* ---------- Scrunchie ---------- */
+async function scrunchieModel(T, D, tiles) {
+  const [Dm, Wd] = sizeDims(D), r = Wd / 2, R = Math.max(r * 1.25, Dm / 2 - r * 0.85), U = 16, alt = (D.motif.parts || []).includes('selang');
+  const sh = sheet(40, 110, 2 * Math.PI * R * U * 1.6, 2 * Math.PI * r * U, 1024);
+  paintPart(sh, D, 'badan', tiles.badan);
+  if (alt) { const seg = sh.w / 14; for (let k = 1; k < 14; k += 2) paintPart(sh, D, 'selang', tiles.selang, g => g.rect(sh.x0 + k * seg, sh.y0 - 5, seg, sh.h + 10)); }
+  const geo = new T.TorusGeometry(R, r, 40, 260), p = geo.attributes.position, c = new T.Vector3(), v = new T.Vector3();
+  for (let i = 0; i < p.count; i++) {
+    v.set(p.getX(i), p.getY(i), p.getZ(i));
+    const phi = Math.atan2(v.y, v.x); c.set(Math.cos(phi) * R, Math.sin(phi) * R, 0);
+    const n = v.clone().sub(c), th = Math.atan2(n.z, n.x * Math.cos(phi) + n.y * Math.sin(phi));
+    const k = 1 + 0.075 * Math.sin(phi * 17 + 0.4 * Math.sin(th)) + 0.035 * Math.sin(phi * 39 + 1.3) + 0.02 * Math.cos(th * 2 + phi * 5);
+    v.copy(c).add(n.multiplyScalar(k)); p.setXYZ(i, v.x, v.y, v.z);
+  }
+  geo.computeVertexNormals();
+  const grp = new T.Group(), m = new T.Mesh(geo, cloth(T, sh));
+  m.rotation.x = -1.05; grp.add(m);
+  return grp;
+}
+
+/* ---------- tampilan & interaksi ---------- */
+function viewer3DHTML(d) {
+  if (!V3D_OK[d.product]) return `<p class="note mt16">${ic('Box', 14)} Pratinjau 3D tersedia untuk Tote Bag, Pouch, dan Scrunchie. Untuk ${PROD[d.product].name.toLowerCase()}, lihat gambar desain di bawah.</p>`;
+  return `<div class="v3d mt24" id="v3d"><div class="v3d-stage" id="v3dStage" aria-label="Pratinjau 3D ${esc(PROD[d.product].name)}, geser untuk memutar"><div class="v3d-msg" id="v3dMsg"><span>${ic('Refresh', 20)} Menyiapkan tampilan 3D…</span></div><span class="v3d-tag">3D</span></div>
+    <div class="v3d-bar"><span class="tiny muted row g8">${ic('Move', 14)} Geser gambar untuk memutar produk</span><div class="v3d-btns"><button class="btn btn-ghost btn-sm" data-act="v3dSpin" id="v3dSpin" aria-pressed="true">Putar otomatis</button><button class="btn btn-ghost btn-sm" data-act="v3dFront">Tampak depan</button></div></div></div>`;
+}
+async function mount3D() {
+  stop3D();
+  const stage = document.getElementById('v3dStage'); if (!stage) return;
+  const token = {}; V3 = { token };
+  const live = () => V3 && V3.token === token && stage.isConnected;
+  const msg = t => { const m = document.getElementById('v3dMsg'); if (m) { m.hidden = !t; m.innerHTML = t ? `<span>${t}</span>` : ''; } };
+  const D = designOf(S.draft);
+  let T, renderer;
+  try { T = await loadThree(); } catch (e) { if (live()) msg('Tampilan 3D belum bisa dimuat. Periksa koneksi internet, atau lihat gambar desain di bawah.'); return; }
+  if (!live()) return;
+  try { renderer = new T.WebGLRenderer({ antialias:true, alpha:true }); } catch (e) { msg('Perangkat ini belum mendukung tampilan 3D. Lihat gambar desain di bawah.'); return; }
+  const parts = Array.from(new Set(['badan', 'alas', 'tali', 'saku', 'atas', 'bawah', 'tarikan', 'selang']));
+  const tiles = {}; for (const p of parts) tiles[p] = await tileFor(partPhoto(D, p));
+  await fontsReady(D);
+  if (!live()) { renderer.dispose(); return; }
+  let model;
+  try { model = await ({ tote:toteModel, pouch:pouchModel, scrunchie:scrunchieModel })[D.product](T, D, tiles); }
+  catch (e) { console.warn('3D:', e); renderer.dispose(); msg('Tampilan 3D gagal dibuat. Lihat gambar desain di bawah.'); return; }
+  if (!live()) { renderer.dispose(); return; }
+  const scene = new T.Scene(), pivot = new T.Group(); pivot.add(model); scene.add(pivot);
+  const box = new T.Box3().setFromObject(model), ctr = box.getCenter(new T.Vector3()), size = box.getSize(new T.Vector3());
+  model.position.sub(ctr);
+  scene.add(new T.HemisphereLight(0xffffff, 0xE8D8C3, 1.25));
+  const key = new T.DirectionalLight(0xffffff, 1.7); key.position.set(8, 14, 12); scene.add(key);
+  const rim = new T.DirectionalLight(0xfff2e0, 0.55); rim.position.set(-10, 4, -8); scene.add(rim);
+  // bayangan lembut di bawah produk
+  const shc = document.createElement('canvas'); shc.width = shc.height = 128; const sg = shc.getContext('2d'), gr = sg.createRadialGradient(64, 64, 4, 64, 64, 62);
+  gr.addColorStop(0, 'rgba(48,45,61,.32)'); gr.addColorStop(1, 'rgba(48,45,61,0)'); sg.fillStyle = gr; sg.fillRect(0, 0, 128, 128);
+  const shadow = new T.Mesh(new T.PlaneGeometry(1, 1), new T.MeshBasicMaterial({ map:new T.CanvasTexture(shc), transparent:true, depthWrite:false }));
+  shadow.rotation.x = -Math.PI / 2; shadow.position.y = -size.y / 2 - 0.3; shadow.scale.set(Math.max(size.x, size.z) * 1.5, Math.max(size.x, size.z) * 1.1, 1); scene.add(shadow);
+  const cam = new T.PerspectiveCamera(30, 1, 0.1, 2000), rad = size.length() / 2;
+  const place = () => { const v = 30 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(v / 2) * cam.aspect), dist = rad / Math.sin(Math.min(v, hf) / 2) * 1.04; cam.position.set(0, rad * 0.16, dist); cam.lookAt(0, -rad * 0.02, 0); };
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.outputColorSpace = T.SRGBColorSpace;
+  stage.appendChild(renderer.domElement); msg('');
+  const st = { rx:0.14, ry:-0.55, spin:true, drag:null, dirty:true, last:performance.now(), front:false };
+  const fit = () => { const w = stage.clientWidth || 300, h = stage.clientHeight || 300; renderer.setSize(w, h, false); cam.aspect = w / h; place(); cam.updateProjectionMatrix(); st.dirty = true; };
+  fit();
+  const ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(stage);
+  const cvs = renderer.domElement;
+  cvs.addEventListener('pointerdown', e => { st.drag = { x:e.clientX, y:e.clientY, rx:st.rx, ry:st.ry }; st.front = false; setSpin(false); stage.classList.add('drag'); try { cvs.setPointerCapture(e.pointerId); } catch (_) {} });
+  cvs.addEventListener('pointermove', e => { if (!st.drag) return; st.ry = st.drag.ry + (e.clientX - st.drag.x) * 0.011; st.rx = Math.max(-0.35, Math.min(0.75, st.drag.rx + (e.clientY - st.drag.y) * 0.006)); st.dirty = true; });
+  const end = () => { st.drag = null; stage.classList.remove('drag'); };
+  cvs.addEventListener('pointerup', end); cvs.addEventListener('pointercancel', end);
+  const setSpin = on => { st.spin = on; const b = document.getElementById('v3dSpin'); if (b) b.setAttribute('aria-pressed', String(on)); };
+  const loop = now => {
+    if (!live()) return;
+    const dt = Math.min(0.05, (now - st.last) / 1000); st.last = now;
+    if (st.spin) { st.ry += dt * 0.45; st.dirty = true; }
+    if (st.front) { st.ry += (Math.round(st.ry / (2 * Math.PI)) * 2 * Math.PI - st.ry) * 0.15; st.rx += (0.08 - st.rx) * 0.15; st.dirty = true; if (Math.abs(st.ry - Math.round(st.ry / (2 * Math.PI)) * 2 * Math.PI) < 0.002) st.front = false; }
+    if (st.dirty) { pivot.rotation.set(st.rx, st.ry, 0); renderer.render(scene, cam); st.dirty = false; }
+    V3.raf = requestAnimationFrame(loop);
+  };
+  Object.assign(V3, { ro, st, setSpin, renderer, dispose() {
+    scene.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.material) [].concat(o.material).forEach(m => { if (m.map) m.map.dispose(); m.dispose(); }); });
+    renderer.dispose(); try { renderer.forceContextLoss(); } catch (_) {}
+  } });
+  stage.dataset.ready = '1';
+  V3.raf = requestAnimationFrame(loop);
+}
+
 /* ---------- chrome ---------- */
 function renderChrome(h) {
   setDbStatus();
@@ -1445,6 +1716,7 @@ function fPreview() {
     .concat(TEXT_OK[d.product] ? [['Bordir', embText(D)]] : [])
     .concat(d.product === 'custom' ? [['Ide', d.custom]] : []);
   return `<h1 class="h2">Pratinjau desain</h1><p class="muted mt8">Periksa lagi sebelum lanjut. Kain belum akan dipotong sampai pembayaran dikonfirmasi dan crafter mencocokkan desain dengan kain asli.</p>
+    ${viewer3DHTML(d)}
     <div class="grid g-2 mt24" style="align-items:center">
       <figure style="margin:0" class="col g8"><div class="pimg" style="border:2px solid var(--dark);border-radius:20px">${d.photos[0] ? `<img src="${d.photos[0].src}" alt="Foto bajumu">` : ill(GARMENTS[d.garment][1])}</div><figcaption class="pill soft-grey" style="align-self:flex-start">Sebelum: ${esc(d.garment)}</figcaption></figure>
       <figure style="margin:0" class="col g8"><div class="layout" style="border:2px solid var(--dark);border-radius:20px;box-shadow:6px 6px 0 ${COLORS[d.accent]}">${layoutSVG(d, 'pv')}</div><figcaption class="pill soft-${p.color}" style="align-self:flex-start">Sesudah: ${p.name}</figcaption></figure>
@@ -1950,6 +2222,8 @@ const ACT = {
   accent(c) { S.draft.accent = c; rerender(); },
   resetDesign() { const d = S.draft, k = d.product; d.opts = defOpts(k); d.accent = 'orange'; d.text = ''; d.custom = ''; d.customW = ''; d.customH = ''; d.motif = { utama:'asli', aksen:'asli', parts:[], note:'', pos:{}, sel:'badan', src:{} }; d.embFont = 'greatvibes'; d.embColor = 'putih'; d.embPos = (EMB_POS[k] || [['depan']])[0][0]; rerender(); toast('Desain dikembalikan ke awal.'); },
   saveDesign() { toast('Desain disimpan.'); },
+  v3dSpin() { if (V3 && V3.setSpin) V3.setSpin(!V3.st.spin); },
+  v3dFront() { if (V3 && V3.st) { V3.setSpin(false); V3.st.front = true; } },
   moment(m) { S.draft.story.moment = S.draft.story.moment === m ? '' : m; rerender(); },
   privacy(p) { S.draft.story.privacy = p; rerender(); },
   tag(t) { S.draft.tag = t; rerender(); },
@@ -2224,10 +2498,12 @@ function render(keep) {
   const html = view(m, h);
   if (html === null) return;
   lastHash = h;
+  stop3D();
   app.innerHTML = html;
   renderChrome(h);
   if (h === 'jelajahi') applyExplore();
   if (h === 'buat-desain') mountLayout();
+  if (h === 'buat-pratinjau') mount3D();
   if (h === 'buat-unggah') mountDrop();
   document.title = 'ReCraft · ' + (TITLES[h] || (h.startsWith('buat-') ? 'Buat ReCraft' : h.startsWith('lacak-') ? 'Lacak Pesanan' : h.startsWith('cerita-') ? 'Cerita' : h.startsWith('tag-') ? 'Memory Tag' : h.startsWith('produk-') ? 'Produk' : 'Setiap Kain Punya Cerita'));
   window.scrollTo(0, keep || same ? y : 0);
