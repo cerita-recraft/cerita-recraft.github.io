@@ -617,7 +617,7 @@ const badge = o => { const s = statusOf(o); return `<span class="badge ${BADGE[s
 /* ---------- state ---------- */
 const DEMO = { name:'Rauda Nur Aulia', email:'rauda@contoh.id', phone:'0812-3456-7890', address:'Jl. Sukabirus No. 21, Dayeuhkolot, Kab. Bandung', demo:true };
 const S = {
-  user:null, role:'pelanggan', after:null, err:'', menu:false,
+  user:null, role:'pelanggan', after:null, err:'', flash:'', menu:false,
   seq:102, onb:0, forgotSent:false,
   exCat:'Semua', exQ:'', ordTab:'Semua', resched:null, editStory:null,
   crTab:'papan', crSel:null, aTab:'ringkasan', aStatus:'Semua', aQ:'',
@@ -1607,6 +1607,9 @@ function vDash() {
 
 const FLOW = [['buat-unggah','Unggah kain'],['buat-produk','Produk'],['buat-desain','Kustomisasi'],['buat-pratinjau','Pratinjau'],['buat-cerita','Cerita'],['buat-penjemputan','Penjemputan'],['buat-bayar','Pembayaran']];
 // Alamat langkah lama (sebelum langkah digabung) diarahkan ke langkah penggantinya.
+// Langkah yang boleh dilewati: Kustomisasi (kecuali produk custom yang butuh deskripsi ide), Pratinjau,
+// dan Cerita (kecuali pelanggan menambah Memory Tag, karena tag membuka cerita itu).
+const canSkip = (h, d) => h === 'buat-pratinjau' || (h === 'buat-desain' && d.product !== 'custom') || (h === 'buat-cerita' && !d.tag);
 const FLOW_OLD = { 'buat-material':'buat-unggah', 'buat-tag':'buat-cerita', 'buat-surat':'buat-penjemputan' };
 function vFlow(m, h) {
   if (FLOW_OLD[h]) { go(FLOW_OLD[h]); return null; }
@@ -1616,7 +1619,8 @@ function vFlow(m, h) {
   const stepper = `<nav class="stepper" aria-label="Langkah membuat ReCraft">${FLOW.map((f, j) => `<button class="st ${j === i ? 'cur' : j <= d.reached ? 'done' : ''}" ${j <= d.reached && j !== i ? `data-go="${f[0]}"` : 'tabindex="-1"'} ${j === i ? 'aria-current="step"' : ''}><b>${j < d.reached && j !== i ? '✓' : j + 1}</b>${f[1]}</button>`).join('')}</nav>`;
   const body = [fUpload, fProduct, fDesign, fPreview, fStory, fPickup, fPay][i]();
   const showSide = i >= 1 && i !== 2;
-  const nextLabel = i === FLOW.length - 1 ? '' : `<button class="btn btn-pri" data-act="next">Lanjut ${ic('ArrowRight', 18)}</button>`;
+  const skip = canSkip(h, d) ? `<button class="btn btn-ghost" data-act="skipStep" title="Langkah ini tidak wajib">Lewati</button>` : '';
+  const nextLabel = i === FLOW.length - 1 ? '' : `<div class="row g8 wr">${skip}<button class="btn btn-pri" data-act="next">Lanjut ${ic('ArrowRight', 18)}</button></div>`;
   return `<section class="wrap flowhead"><div class="row sb wr"><p class="kick c-orange" style="margin:0">Buat ReCraft · Langkah ${i + 1} dari ${FLOW.length}</p><button class="linkbtn sm" data-act="cancelFlow">Batal</button></div>${stepper}
     <div class="flow ${showSide ? '' : 'full'}"><div><div class="card">${body}
       ${S.err ? `<div class="errbox mt16" role="alert">${ic('Help', 18)}${esc(S.err)}</div>` : ''}
@@ -1648,10 +1652,12 @@ function fUpload() {
     ${fabricCheck(d)}`;
 }
 function fabricCheck(d) {
-  const f = fabricOf(d), max = 2;
+  const f = fabricOf(d), max = 2, ready = d.photos.filter(p => p.src).length, busy = d.photos.length > ready;
+  if (!ready) return `<h2 class="h3 mt32" id="cekKain">Cek kain</h2>
+    <div class="card dash empty mt16" id="cekKosong"><div class="tile bg-blue">${ic(busy ? 'Refresh' : 'Image', 28)}</div><p class="b">${busy ? 'Foto sedang diproses…' : 'Unggah foto bajumu dulu'}</p><p class="sm muted">${busy ? 'Perkiraan kain akan muncul sebentar lagi.' : 'Perkiraan kain dan produk yang cocok akan muncul di sini setelah foto terunggah.'}</p></div>`;
   return `<h2 class="h3 mt32" id="cekKain">Cek kain</h2><p class="muted mt8">Perkiraan dari foto dan data bajumu, langsung berubah saat kamu mengganti pilihan di atas. Crafter akan memastikan lagi saat kain tiba di studio.</p>
     <div class="grid g-2 mt16" style="align-items:start">
-      <div class="card soft col"><div class="row g12"><div class="tile" style="width:72px;height:72px;overflow:hidden">${d.photos[0] && d.photos[0].src ? `<img src="${d.photos[0].src}" alt="Foto bajumu" style="width:100%;height:100%;object-fit:cover">` : ill(GARMENTS[d.garment][1])}</div><div><b>${esc(d.count)} × ${esc(d.garment)}</b><div class="sm muted">${esc(d.material)} · ${esc(d.cond)}</div></div></div>
+      <div class="card soft col"><div class="row g12"><div class="tile" style="width:72px;height:72px;overflow:hidden">${d.photos[0] && d.photos[0].src ? `<img src="${d.photos[0].src}" alt="Foto bajumu" style="width:100%;height:100%;object-fit:cover">` : ill(GARMENTS[d.garment][1])}</div><div><b>${esc(d.count)} × ${esc(d.garment)}</b><div class="sm muted">${esc(d.material)} · ${esc(d.cond)}</div><div class="tiny muted">${ready} foto terunggah</div></div></div>
         <div><div class="row sb"><span class="sm b">Kain yang bisa dipakai</span><b>${m2(f)}</b></div><div class="meter mt8"><i style="width:${Math.min(100, f / max * 100)}%"></i></div></div>
         <p class="sm muted">${MAT_NOTE[d.material]}</p>${d.cond !== 'Bagus' ? `<p class="sm muted">Bagian yang bernoda, pudar, atau robek akan dihindari saat memotong.</p>` : ''}</div>
       <div><b>Produk yang cocok</b>${PRODUCTS.filter(p => S.prodOn[p.key]).map(p => { const ok = f >= p.need; return `<div class="fitrow"><div class="row g12"><div class="tile" style="width:44px;height:44px;overflow:hidden;border-radius:12px">${prodImg(p.key)}</div><div><b>${p.name}</b><div class="tiny muted">butuh ± ${m2(p.need)}</div></div></div><span class="pill ${ok ? 'soft-tq' : 'soft-grey'}">${ok ? 'Cocok' : 'Kain kurang'}</span></div>`; }).join('')}</div>
@@ -1737,6 +1743,7 @@ function fStory() {
       <div>${tagVisual('qr', label, 'draft-' + label)}<p class="note mt16" style="text-align:center">Pratinjau label Memory Tag.</p></div></div>`
     : `<div class="card soft row g12 mt24" style="align-items:flex-start">${ic('QR', 22)}<p class="sm" style="margin:0">Kamu tidak menambahkan Memory Tag. Ceritamu tetap tersimpan di Cerita Saya. Ingin memakainya? Centang Memory Tag di langkah <a href="#buat-desain" data-go="buat-desain">Kustomisasi</a>.</p></div>`;
   return `<h1 class="h2">Ceritakan bajumu</h1><p class="muted mt8">${d.tag ? 'Cerita ini dibuka lewat Memory Tag dan masuk' : 'Cerita ini masuk'} ke Cerita Saya setelah produk diterima. Kamu bisa mengeditnya kapan saja.</p>
+    <p class="sm mt8">${d.tag ? `${ic('QR', 14)} Karena kamu menambahkan Memory Tag, cerita wajib diisi.` : `${ic('Help', 14)} Langkah ini tidak wajib. Tidak ingin menulis cerita? Klik <b>Lewati</b>.`}</p>
     <div class="grid g-2 mt24">
       <label class="field"><span>Judul cerita</span><input class="inp" maxlength="40" placeholder="Misalnya: Hari Terakhir SMA" value="${esc(s.title)}" data-in="st-title"></label>
       <label class="field"><span>Tahun</span><input class="inp" inputmode="numeric" maxlength="4" placeholder="2024" value="${esc(s.year)}" data-in="st-year"></label>
@@ -2130,15 +2137,17 @@ async function placeOrder(win) {
     agreement:{ name:S.user.name, at:d.agree.at || new Date(), via:'centang', leftover:d.agree.leftover }, history:[{ s:0, label:'Pesanan dibuat', at:new Date() }] };
   if (d.photos[0] && d.photos[0].src === PH.kemeja) o.before = 'kemeja';
   o.due = addDays(o.date, d.product === 'boneka' || d.product === 'custom' ? 14 : 9);
-  const story = { id, owner:S.user.email, uid:o.uid, order:id, title:d.story.title, product:d.product, from:d.garment, year:d.story.year || String(TODAY.getFullYear()), moment:d.story.moment || 'Lainnya', before:o.before, tag:d.tag, privacy:d.story.privacy, text:d.story.text, pending:true, remote };
+  const noStory = d.storySkipped || (!d.story.title.trim() && !d.story.text.trim());
+  if (noStory) { o.story = null; o.name = p.name; }
+  const story = noStory ? null : { id, owner:S.user.email, uid:o.uid, order:id, title:d.story.title, product:d.product, from:d.garment, year:d.story.year || String(TODAY.getFullYear()), moment:d.story.moment || 'Lainnya', before:o.before, tag:d.tag, privacy:d.story.privacy, text:d.story.text, pending:true, remote };
   if (remote) {
     try {
       await FB.db.collection('orders').doc(id).set(toDoc(o));
-      await FB.db.collection('stories').doc(id).set(toDoc(story));
+      if (story) await FB.db.collection('stories').doc(id).set(toDoc(story));
     } catch (e) { dbErr(e); S.busy = false; S.err = 'Pesanan gagal disimpan ke database: ' + ((e && e.code) || 'kesalahan tidak diketahui') + '.'; if (win) try { win.close(); } catch (_) {} rerender(); return; }
     S.remoteOrders = S.remoteOrders.filter(x => x.id !== id).concat(o);
-    if (!S.remoteStories.some(x => x.id === id)) S.remoteStories = S.remoteStories.concat(story);
-  } else { S.localOrders.push(o); S.localStories.push(story); }
+    if (story && !S.remoteStories.some(x => x.id === id)) S.remoteStories = S.remoteStories.concat(story);
+  } else { S.localOrders.push(o); if (story) S.localStories.push(story); }
   rebuild();
   notify(o, 'Pesanan ' + id + ' sudah dibuat. Selesaikan pembayaran lewat WhatsApp admin.', 'Chat', 'tq');
   if (o.pickup.method === 'jemput') notify(o, 'Penjemputan kain dijadwalkan ' + tglh(o.pickup.date) + ', ' + o.pickup.slot + '.', 'Truck', 'blue');
@@ -2206,9 +2215,15 @@ const ACT = {
   logout() { const real = isReal(); S.draft = newDraft(); S.after = null; go('beranda'); if (real) FB.auth.signOut().then(() => toast('Kamu sudah keluar.')).catch(dbErr); else { S.user = null; toast('Kamu sudah keluar.'); render(true); } },
   logoutTo(a) { if (!isReal()) S.user = null; S.draft = newDraft(); go(a || 'beranda'); },
   excat(c) { S.exCat = c; document.querySelectorAll('[data-act=excat]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.arg === c))); applyExplore(); },
-  samplePhoto() { const d = S.draft; if (d.photos.length >= 4) { toast('Maksimal 4 foto.'); return; } d.photos.push({ name:'kemeja-contoh.jpg', src:PH.kemeja }); d.garment = 'Kemeja'; d.material = 'Katun'; S.err = ''; rerender(); },
+  samplePhoto() { const d = S.draft; if (d.photos.length >= 4) { toast('Maksimal 4 foto.'); return; } d.photos.push({ name:'kemeja-contoh.jpg', src:PH.kemeja }); if (d.count < d.photos.length) d.count = Math.min(5, d.photos.length); d.garment = 'Kemeja'; d.material = 'Katun'; S.err = ''; rerender(); },
   rmPhoto(i) { const d = S.draft; d.photos.splice(+i, 1); Object.keys(d.motif.src || {}).forEach(k => { if (d.motif.src[k] >= d.photos.length) d.motif.src[k] = 0; }); rerender(); },
-  next() { const i = flowIdx(); const e = validateStep(i); if (e) { S.err = e; rerender(); return; } S.err = ''; S.draft.reached = Math.max(S.draft.reached, i + 1); go(FLOW[i + 1][0]); },
+  next() { const i = flowIdx(); const e = validateStep(i); if (e) { S.err = e; rerender(); return; } S.err = ''; if (FLOW[i][0] === 'buat-cerita') S.draft.storySkipped = false; S.draft.reached = Math.max(S.draft.reached, i + 1); go(FLOW[i + 1][0]); },
+  skipStep() {
+    const i = flowIdx(), h = (FLOW[i] || [])[0], d = S.draft; if (!canSkip(h, d)) return;
+    if (h === 'buat-cerita') d.storySkipped = true;
+    S.err = ''; d.reached = Math.max(d.reached, i + 1); go(FLOW[i + 1][0]);
+    toast(h === 'buat-cerita' ? 'Cerita dilewati. Pesanan dibuat tanpa cerita.' : h === 'buat-desain' ? 'Kustomisasi dilewati. Desain bawaan yang dipakai.' : 'Pratinjau dilewati.');
+  },
   pickProduct(k) { const d = S.draft; if (!PROD[k] || PROD[k].retired) return; if (d.product !== k) { d.product = k; d.opts = defOpts(k); d.motif.parts = (DEF_PARTS[k] || []).slice(); d.embPos = (EMB_POS[k] || [['depan']])[0][0]; d.customW = ''; d.customH = ''; if (!TEXT_OK[k]) d.text = ''; } S.err = ''; rerender(); },
   motifU(m) { S.draft.motif.utama = m; rerender(); },
   motifA(m) { S.draft.motif.aksen = m; rerender(); },
@@ -2237,7 +2252,8 @@ const ACT = {
   leftover(v) { S.draft.agree.leftover = v; rerender(); },
   placeOrder() {
     if (S.busy) return;
-    if (!S.draft.agree.ok || !S.draft.pickup.ready) { S.err = 'Centang persiapan baju dan persetujuan hasil produk dulu.'; go('buat-penjemputan'); return; }
+    if (!S.draft.agree.ok || !S.draft.pickup.ready) { S.flash = 'Centang persiapan baju dan persetujuan hasil produk dulu.'; go('buat-penjemputan'); return; }
+    if (S.draft.tag && (S.draft.storySkipped || validateStep(FLOW.findIndex(f => f[0] === 'buat-cerita')))) { S.draft.storySkipped = false; S.flash = 'Memory Tag membutuhkan cerita. Isi ceritamu dulu, atau hapus centang Memory Tag di langkah Kustomisasi.'; go('buat-cerita'); return; }
     let win = null;
     if (ADMIN_WA) { try { win = window.open('', '_blank'); if (win) win.document.write('<p style="font:16px system-ui;padding:24px">Menyiapkan pesan WhatsApp untuk admin ReCraft…</p>'); } catch (e) { win = null; } }
     S.busy = true; S.err = ''; rerender(); placeOrder(win);
@@ -2359,7 +2375,7 @@ function addFiles(files) {
     if (d.photos.length >= 4) { bad = 'Maksimal 4 foto.'; return; }
     if (!/^image\/(jpeg|png)$/.test(f.type) && !(!f.type && /\.(jpe?g|png)$/i.test(f.name))) { bad = 'File "' + f.name + '" tidak bisa dipakai. Pakai foto berformat JPG atau PNG.'; return; }
     if (f.size > 8 * 1024 * 1024) { bad = 'File "' + f.name + '" lebih dari 8 MB.'; return; }
-    const ph = { name:f.name, src:'' }; d.photos.push(ph);
+    const ph = { name:f.name, src:'' }; d.photos.push(ph); if (d.count < d.photos.length) d.count = Math.min(5, d.photos.length);
     const r = new FileReader(); r.onload = () => { compressImage(r.result, 640).then(u => { ph.src = u; if (flowIdx() === 0) rerender(); }); }; r.readAsDataURL(f);
   });
   S.err = bad; rerender();
@@ -2485,6 +2501,8 @@ function rerender() { render(true); }
 function render(keep) {
   const h = decodeURIComponent(location.hash.slice(1)) || 'beranda';
   if (h !== lastHash) { S.err = ''; if (h !== 'lupa-sandi') S.forgotSent = false; if (!h.startsWith('lacak-')) S.resched = null; if (h !== 'daftar') { S.regErr = null; } }
+  // Pesan yang dibawa dari halaman sebelumnya (misalnya saat pesanan ditahan dan pelanggan diarahkan ke langkah lain).
+  if (S.flash) { S.err = S.flash; S.flash = ''; }
   let view = null, m = null, auth = 0;
   for (const r of ROUTES) { m = null; if (typeof r[0] === 'string' ? r[0] === h : (m = h.match(r[0]))) { view = r[1]; auth = r[2] || 0; break; } }
   if (!view) { go('beranda'); return; }
