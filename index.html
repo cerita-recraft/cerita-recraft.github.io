@@ -533,8 +533,8 @@ const PRODUCTS = [
     long:'Scrunchie dari potongan kain kecil, dijual satuan atau set. Cocok dibagi ke sahabat atau saudara supaya semua punya bagian dari baju yang sama.',
     fits:'Hampir semua kain, termasuk seragam dan kaos' },
   { key:'custom', name:'Produk Custom', cat:'Custom', base:50000, time:'Disepakati dengan crafter', color:'blue', photo:null, need:0.3,
-    desc:'Punya ide lain? Ceritakan, crafter akan memberi penawaran harga.',
-    long:'Ceritakan barang yang kamu bayangkan, misalnya dompet kecil, celemek, atau hiasan dinding. Crafter akan mengecek kainmu lalu mengirim penawaran harga dan waktu pengerjaan sebelum mulai.',
+    desc:'Punya ide lain? Konsultasikan langsung dengan CraftMin di Telegram.',
+    long:'Ceritakan barang yang kamu bayangkan, misalnya dompet kecil, celemek, atau hiasan dinding. Produk custom tidak dipesan lewat formulir website: ceritakan idemu ke CraftMin di Telegram, lalu bentuk, ukuran, harga, dan lama pengerjaan disepakati bersama sebelum kain dipotong.',
     fits:'Semua kain, disesuaikan dengan idemu' }
 ];
 // Produk yang sudah tidak dijual (Boneka dihentikan Desember 2026). Tidak muncul di katalog maupun saat memesan,
@@ -634,7 +634,7 @@ const S = {
 };
 function defOpts(k) { const o = {}; (OPTS[k] || []).forEach(x => o[x[0]] = x[3]); return o; }
 function newDraft(prod) {
-  const k = prod && PROD[prod] && !PROD[prod].retired ? prod : 'tote';
+  const k = prod && PROD[prod] && !PROD[prod].retired && prod !== 'custom' ? prod : 'tote';
   return { photos:[], garment:'Kemeja', material:'Katun', cond:'Bagus', count:1, product:k, opts:defOpts(k), accent:'orange', text:'', custom:'', customW:'', customH:'',
     motif:{ utama:'asli', aksen:'asli', parts:[], note:'', pos:{}, sel:'badan', src:{} }, embFont:'greatvibes', embColor:'putih', embPos:(EMB_POS[k] || [['depan']])[0][0], stageTab:'desain',
     story:{ title:'', year:'', moment:'', text:'', privacy:'pribadi' }, tag:'', tagLabel:'',
@@ -1053,9 +1053,11 @@ function embSVG(x, px) {
 const tgCode = o => o && o.remote && /^[A-Za-z0-9_-]{1,64}$/.test(String(o.id || '')) ? String(o.id) : '';
 const tgLink = o => 'https://t.me/' + TG_BOT + (tgCode(o) ? '?start=' + tgCode(o) : '');
 const tgBtn = (o, cls, label) => `<a class="btn btn-tg ${cls || ''}" href="${tgLink(o)}" target="_blank" rel="noopener">${ic('Send', 18)} ${label || 'Bayar lewat Telegram'}</a>`;
+// Produk custom tidak lewat formulir: langsung konsultasi dengan CraftMin di bot (versi 1.9.2).
+const tgCustom = () => tgLink();
 const tgNote = o => o && !tgCode(o) ? '<p class="note">Ini pesanan akun demo yang hanya tersimpan di browser, jadi belum muncul di bot. Pesanan dari akun asli langsung tampil di bot.</p>' : '';
 
-/* ---------- pratinjau 3D (versi 1.8) ----------
+/* ---------- pratinjau 3D (versi 1.8, tote lebih bervolume di versi 1.9.1) ----------
    Model dibentuk dari bentuk sederhana memakai three.js dengan ukuran asli dalam cm, lalu diberi motif dari foto kain
    pelanggan dengan posisi, ukuran, dan putaran motif yang sama seperti di gambar 2D. Bisa diputar 360° ke segala arah. */
 const THREE_URL = 'https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.min.js';
@@ -1133,7 +1135,7 @@ function weave(T, wcm, hcm) {
   }
   const t = new T.CanvasTexture(weave.c); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(Math.max(1, wcm / 1.1), Math.max(1, hcm / 1.1)); return t;
 }
-const cloth = (T, sh, wcm, hcm, extra) => new T.MeshPhysicalMaterial(Object.assign({ map:tex3(T, sh), roughness:0.86, metalness:0, sheen:0.55, sheenRoughness:0.75, sheenColor:new T.Color(0xffffff), bumpMap:weave(T, wcm, hcm), bumpScale:0.35 }, extra || {}));
+const cloth = (T, sh, wcm, hcm, extra) => new T.MeshPhysicalMaterial(Object.assign({ map:tex3(T, sh), roughness:0.9, metalness:0, sheen:0.3, sheenRoughness:0.85, sheenColor:new T.Color(0xffffff), bumpMap:weave(T, wcm, hcm), bumpScale:0.5, envMapIntensity:0.6 }, extra || {}));
 const lining = (T, color) => new T.MeshPhysicalMaterial({ color:color || '#EFE6D8', roughness:0.92, sheen:0.4, sheenRoughness:0.8, side:T.BackSide });
 function bentPlane(T, w, h, sx, sy, fn) {
   const geo = new T.PlaneGeometry(w, h, sx, sy), p = geo.attributes.position;
@@ -1155,14 +1157,68 @@ function strapCurve(T, xa, xb, y, z, len) {
 const optName = (D, k) => { const row = (OPTS[D.product] || []).find(o => o[0] === k); return row && row[2][D.opts[k]] ? row[2][D.opts[k]][0] : ''; };
 const cmTxt = n => fmtCm(Math.round(n * 10) / 10) + ' cm';
 
-/* ---------- Tote bag ---------- */
+/* ---------- Tote bag (versi 1.9.1: lebih bervolume) ----------
+   Badan tas dibentuk dari penampang persegi bersudut bulat: ada sisi samping (alas) setebal ±9 cm,
+   bagian depan dan belakang sedikit menggembung dengan kerutan kain halus, sisi samping terlipat ke dalam
+   di dekat bukaan, kelim atas dan jahitan sudut berketebalan, dan tali berupa pita kain pipih yang dijahit ke badan tas. */
+// Bidang kain dari fungsi (s, t) 0..1 → titik 3D. s mengikuti lebar tekstur, t dari atas ke bawah.
+function gridGeo(T, nu, nv, fn, ao) {
+  const geo = new T.PlaneGeometry(1, 1, nu, nv), p = geo.attributes.position, col = ao ? new Float32Array(p.count * 3) : null;
+  for (let i = 0; i < p.count; i++) {
+    const s = p.getX(i) + 0.5, t = 0.5 - p.getY(i), v = fn(s, t); p.setXYZ(i, v[0], v[1], v[2]);
+    if (col) { const k = ao(s, t); col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = k; }
+  }
+  if (col) geo.setAttribute('color', new T.BufferAttribute(col, 3));
+  geo.computeVertexNormals(); return geo;
+}
+// Bayangan lembut: kain sedikit lebih gelap di dekat alas dan di lipatan sudut.
+const softAO = (s, t) => 1 - 0.2 * Math.pow(t, 5) - 0.07 * Math.pow(1 - Math.sin(Math.PI * s), 4);
+// Pita kain pipih yang mengikuti kurva: lebar searah bidang tas, tebal searah depan-belakang.
+function ribbon(T, curve, wid, thk, mat, segs) {
+  const n = segs || 140, K = 16, pos = [], uv = [], idx = [], Z = new T.Vector3(0, 0, 1), N = new T.Vector3(), B = new T.Vector3();
+  for (let i = 0; i <= n; i++) {
+    const P = curve.getPointAt(i / n), Tg = curve.getTangentAt(i / n).normalize();
+    N.crossVectors(Z, Tg); if (N.lengthSq() < 1e-6) N.set(1, 0, 0); N.normalize(); B.crossVectors(Tg, N).normalize();
+    for (let k = 0; k <= K; k++) {
+      const a = k / K * Math.PI * 2, c = Math.cos(a), s = Math.sin(a);
+      const px = Math.sign(c) * Math.pow(Math.abs(c), 0.35) * wid / 2, py = Math.sign(s) * Math.pow(Math.abs(s), 0.6) * thk / 2;
+      pos.push(P.x + N.x * px + B.x * py, P.y + N.y * px + B.y * py, P.z + N.z * px + B.z * py); uv.push(i / n, k / K);
+    }
+  }
+  for (let i = 0; i < n; i++) for (let k = 0; k < K; k++) { const a = i * (K + 1) + k, b = a + K + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  geo.setIndex(idx); geo.computeVertexNormals();
+  return new T.Mesh(geo, mat);
+}
 async function toteModel(T, D, tiles) {
   const grp = new T.Group(), shape = optName(D, 'bentuk'), wide = shape === 'Lebar', bucket = shape === 'Bucket';
   const [W, H] = sizeDims(D), x1 = wide ? 50 : 70, x2 = wide ? 310 : 290, wu = x2 - x1, cm = W / wu, U = 1 / cm;
-  const dep = wide ? 10 : bucket ? 11 : 2.4, bul = wide ? 2 : bucket ? 2.6 : 3.2;
+  const dep = bucket ? 13 : wide ? 12 : Math.max(7, Math.min(11, Math.round(W * 0.24)));   // tebal sisi samping (cm)
   const tap = t => bucket ? 1 - 0.13 * Math.pow(t, 2.4) : 1;
-  const bulge = (u, t) => bul * (1 - Math.pow(2 * u / W, 2)) * Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.08)), 0.75);
-  const tOf = y => (H / 2 - y) / H;
+  const tOf = y => (H / 2 - y) / H, yOf = t => H / 2 - t * H;
+  const A = t => W / 2 * tap(t);                                         // setengah lebar
+  const Bd = t => dep / 2 * (1 - 0.22 * Math.pow(1 - t, 2.2));             // setengah tebal: bukaan atas sedikit merapat
+  const rc = Math.min(2.4, dep * 0.26), bul = dep * 0.3;
+  const swell = t => Math.pow(Math.sin(Math.PI * Math.min(1, t * 1.06)), 0.7);
+  const bulge = (xn, t) => bul * Math.max(0, 1 - xn * xn) * swell(t);
+  const wrinkle = (xn, t) => 0.14 * (Math.sin(5.3 * xn + 7.7 * t) * Math.sin(9.1 * t + 0.7) + 0.55 * Math.sin(11.7 * xn - 4.9 * t + 1.3)) * Math.max(0, 1 - xn * xn) * Math.sin(Math.PI * t);
+  const fold = t => Math.min(Bd(t) * 0.45, dep * 0.18) * Math.pow(1 - t, 1.6);
+  // Titik pada keliling penampang. side: 0 depan, 1 kanan, 2 belakang, 3 kiri. s 0..1 dari tengah sudut ke tengah sudut berikutnya.
+  function P(side, s, t) {
+    const a = A(t), b = Bd(t), r = Math.min(rc, b * 0.9, a * 0.5), long = side % 2 === 0, h = long ? a : b, o = long ? b : a;
+    const qq = Math.PI * r / 4, flat = 2 * (h - r), d = s * (flat + 2 * qq);
+    let e, n;
+    if (d < qq) { const f = 3 * Math.PI / 4 - d / r; e = -(h - r) + r * Math.cos(f); n = o - r + r * Math.sin(f); }
+    else if (d <= qq + flat) { e = -(h - r) + (d - qq); n = o; }
+    else { const f = Math.PI / 2 - (d - qq - flat) / r; e = (h - r) + r * Math.cos(f); n = o - r + r * Math.sin(f); }
+    const xn = Math.max(-1, Math.min(1, e / (h - r))), y = yOf(t);
+    if (side === 0) return [e, y, n + bulge(xn, t) + wrinkle(xn, t)];
+    if (side === 2) return [-e, y, -(n + bulge(xn, t) + wrinkle(xn, t))];
+    const k = fold(t) * Math.pow(Math.max(0, 1 - xn * xn), 1.2);
+    return side === 1 ? [n - k, y, -e] : [-(n - k), y, e];
+  }
+  const frontZ = (x, t) => { const xn = Math.max(-1, Math.min(1, x / (A(t) - Math.min(rc, Bd(t) * 0.9, A(t) * 0.5)))); return Bd(t) + bulge(xn, t) + wrinkle(xn, t); };
   const yAlas = 255, embOn = D.embPos === 'saku' && optName(D, 'saku') !== 'Saku luar' ? 'depan' : D.embPos;
   const face = front => { const sh = sheet(x1, 115, wu, 185, 1024);
     paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'alas', tiles.alas, g => g.rect(x1 - 5, yAlas, wu + 10, 60));
@@ -1170,18 +1226,30 @@ async function toteModel(T, D, tiles) {
     if (front && embOn === 'depan') embPaint(sh, D, 180, 152, 150);
     if (front && embOn === 'bawah') embPaint(sh, D, x2 - 22, 245, 90, 'end');
     return sh; };
+  const side = () => { const sh = sheet(0, 115, dep * U, 185, 512); paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'alas', tiles.alas, g => g.rect(-5, yAlas, dep * U + 10, 60)); seamLine(sh, [[-5, yAlas], [dep * U + 5, yAlas]]); stitch(sh, [[4, 124], [dep * U - 4, 124]]); return sh; };
   const lin = lining(T);
-  addPanel(T, grp, bentPlane(T, W, H, 30, 30, (u, y) => { const t = tOf(y); return [u * tap(t), y, dep / 2 + bulge(u, t)]; }), cloth(T, face(true), W, H), lin);
-  addPanel(T, grp, bentPlane(T, W, H, 30, 30, (u, y) => { const t = tOf(y); return [-u * tap(t), y, -(dep / 2 + bulge(u, t))]; }), cloth(T, face(false), W, H), lin);
-  const side = () => { const sh = sheet(0, 115, dep * U, 185, 512); paintPart(sh, D, 'badan', tiles.badan); paintPart(sh, D, 'alas', tiles.alas, g => g.rect(-5, yAlas, dep * U + 10, 60)); seamLine(sh, [[-5, yAlas], [dep * U + 5, yAlas]]); return sh; };
-  addPanel(T, grp, bentPlane(T, dep, H, 4, 30, (u, y) => [W / 2 * tap(tOf(y)), y, -u]), cloth(T, side(), dep, H), lin);
-  addPanel(T, grp, bentPlane(T, dep, H, 4, 30, (u, y) => [-W / 2 * tap(tOf(y)), y, u]), cloth(T, side(), dep, H), lin);
+  const vc = { vertexColors:true };
+  addPanel(T, grp, gridGeo(T, 40, 36, (s, t) => P(0, s, t), softAO), cloth(T, face(true), W, H, vc), lin);
+  addPanel(T, grp, gridGeo(T, 40, 36, (s, t) => P(2, s, t), softAO), cloth(T, face(false), W, H, vc), lin);
+  const sm = cloth(T, side(), dep, H, vc);
+  addPanel(T, grp, gridGeo(T, 14, 36, (s, t) => P(1, s, t), softAO), sm, lin);
+  addPanel(T, grp, gridGeo(T, 14, 36, (s, t) => P(3, s, t), softAO), sm, lin);
+  // alas: persegi bersudut bulat yang menyambung ke keempat sisi
+  const a1 = A(1), b1 = Bd(1), r1 = Math.min(rc, b1 * 0.9, a1 * 0.5), bs = new T.Shape();
+  bs.moveTo(-a1 + r1, -b1); bs.lineTo(a1 - r1, -b1); bs.absarc(a1 - r1, -b1 + r1, r1, -Math.PI / 2, 0); bs.lineTo(a1, b1 - r1); bs.absarc(a1 - r1, b1 - r1, r1, 0, Math.PI / 2);
+  bs.lineTo(-a1 + r1, b1); bs.absarc(-a1 + r1, b1 - r1, r1, Math.PI / 2, Math.PI); bs.lineTo(-a1, -b1 + r1); bs.absarc(-a1 + r1, -b1 + r1, r1, Math.PI, Math.PI * 1.5);
+  const bg = new T.ShapeGeometry(bs, 12), bp = bg.attributes.position, buv = bg.attributes.uv;
+  for (let i = 0; i < bp.count; i++) buv.setXY(i, (bp.getX(i) + a1) / (2 * a1), (bp.getY(i) + b1) / (2 * b1));
+  bg.rotateX(Math.PI / 2); bg.translate(0, -H / 2, 0); bg.computeVertexNormals();
   const bot = sheet(x1, 260, wu, dep * U, 512); paintPart(bot, D, 'alas', tiles.alas);
-  addPanel(T, grp, bentPlane(T, W, dep, 16, 2, (u, v) => [u * tap(1), -H / 2, v]), cloth(T, bot, W, dep), lin);
-  // kelim atas: lipatan kain tipis di sekeliling bukaan tas
+  addPanel(T, grp, bg, cloth(T, bot, W, dep), lining(T, '#E2D7C6'));
+  // kelim atas yang tebal, jahitan sudut, dan jahitan alas
   const hemSh = sheet(x1, 112, wu, 14, 512); paintPart(hemSh, D, 'badan', tiles.badan);
-  const hem = cloth(T, hemSh, W, 1, { color:0xE6E6E6 }), top = H / 2, hz = dep / 2;
-  tube(T, grp, [[-W / 2, top, hz], [W / 2, top, hz], [W / 2, top, -hz], [-W / 2, top, -hz]], 0.32, hem, true);
+  const hem = cloth(T, hemSh, W, 1, { color:0xE4E4E4 }), seam = cloth(T, hemSh, W, 1, { color:0xCFCFCF });
+  const loop = t => { const pts = []; for (let sd = 0; sd < 4; sd++) for (let i = 0; i < 24; i++) pts.push(P(sd, i / 24, t)); return pts; };
+  tube(T, grp, loop(0).map(p => [p[0], p[1] + 0.1, p[2]]), 0.5, hem, true);
+  tube(T, grp, loop(1), 0.22, seam, true);
+  for (let sd = 0; sd < 4; sd++) tube(T, grp, Array.from({ length:13 }, (_, i) => P(sd, 0, i / 12)), 0.17, seam);
   // saku luar
   if (optName(D, 'saku') === 'Saku luar') {
     const sk = sheet(140, 165, 80, 66, 512), rr = g => { if (g.roundRect) g.roundRect(140, 165, 80, 66, 6); else g.rect(140, 165, 80, 66); };
@@ -1190,21 +1258,25 @@ async function toteModel(T, D, tiles) {
     if (embOn === 'saku') embPaint(sk, D, 180, 210, 70);
     const cy = H / 2 - (198 - 115) * cm, pw = 80 * cm, ph = 66 * cm;
     const m = cloth(T, sk, pw, ph, { transparent:true, alphaTest:0.5 });
-    grp.add(new T.Mesh(bentPlane(T, pw, ph, 10, 10, (u, v) => { const y = cy + v, t = tOf(y); return [u * tap(t), y, dep / 2 + bulge(u, t) + 0.15 + 0.25 * (1 - Math.pow(2 * u / pw, 2))]; }), m));
+    grp.add(new T.Mesh(bentPlane(T, pw, ph, 12, 12, (u, v) => { const y = cy + v, t = tOf(y), x = u * tap(t); return [x, y, frontZ(x, t) + 0.2 + 0.3 * (1 - Math.pow(2 * u / pw, 2))]; }), m));
   }
-  // tali: pita kain pipih selebar ±2,5 cm
-  const L = optName(D, 'tali') === 'Pendek' ? 45 : 60, ea = W / 2 - Math.min(9, W * 0.24), r = 1.2;
-  const ts = sheet(x1 + 20, 40, L * U, 2 * Math.PI * r * U, 1024); paintPart(ts, D, 'tali', tiles.tali); stitch(ts, [[x1 + 20, 40 + 3], [x1 + 20 + L * U, 40 + 3]], { a:0.4 });
-  const tMat = cloth(T, ts, L, 2 * Math.PI * r);
+  // tali: pita kain pipih selebar ±2,6 cm, ujungnya dijahit ±5 cm ke badan tas (depan dan belakang)
+  const L = optName(D, 'tali') === 'Pendek' ? 45 : 60, ea = A(0) - Math.min(9, W * 0.24), tab = 5, yTop = H / 2 + 0.6;
+  const ts = sheet(x1 + 20, 40, (L + 2 * tab) * U, 2.6 * U * 2.2, 1024); paintPart(ts, D, 'tali', tiles.tali);
+  stitch(ts, [[x1 + 20, 40 + 3], [x1 + 20 + (L + 2 * tab) * U, 40 + 3]], { a:0.4 });
+  const tMat = cloth(T, ts, L + 2 * tab, 2.6 * 2.2);
   [1, -1].forEach(sgn => {
-    const z = sgn * (dep / 2 + 0.35), geo = new T.TubeGeometry(strapCurve(T, -ea, ea, H / 2 - 3, z, L), 90, r, 12, false);
-    geo.translate(0, 0, -z); geo.scale(1, 1, 0.28); geo.translate(0, 0, z); geo.computeVertexNormals();
-    grp.add(new T.Mesh(geo, tMat));
+    const zAt = (x, y) => sgn * ((sgn > 0 ? frontZ(x, tOf(y)) : frontZ(-x, tOf(y))) + 0.3), zt = sgn * (Bd(0) + 0.3), y0 = H / 2 - tab;
+    const path = new T.CurvePath();
+    path.add(new T.LineCurve3(new T.Vector3(-ea, y0, zAt(-ea, y0)), new T.Vector3(-ea, yTop, zt)));
+    path.add(strapCurve(T, -ea, ea, yTop, zt, L));
+    path.add(new T.LineCurve3(new T.Vector3(ea, yTop, zt), new T.Vector3(ea, y0, zAt(ea, y0))));
+    grp.add(ribbon(T, path, 2.6, 0.42, tMat));
   });
-  const gx = W / 2 + 3, by = -H / 2 - 2.5, fz = dep / 2 + bul * 0.2;
-  const dims = [{ a:[-W / 2 * tap(1), by, fz], b:[W / 2 * tap(1), by, fz], label:cmTxt(W), off:[0, -0.85, 0] }, { a:[gx, -H / 2, fz], b:[gx, H / 2, fz], label:cmTxt(H), off:[1.65, 0, 0] }];
-  if (dep >= 8) dims.push({ a:[W / 2 * tap(1) + 3, by, -dep / 2], b:[W / 2 * tap(1) + 3, by, dep / 2], label:cmTxt(dep), off:[1.65, -0.5, 0] });
-  return { grp, dims };
+  const by = -H / 2 - 2.5, fz = b1 + 0.6, gx = A(0) + 3, zm = Bd(0.5);
+  const dims = [{ a:[-a1, by, fz], b:[a1, by, fz], label:cmTxt(W), off:[0, -0.85, 0] }, { a:[gx, -H / 2, zm], b:[gx, H / 2, zm], label:cmTxt(H), off:[1.65, 0, 0] },
+    { a:[a1 + 3, by, -b1], b:[a1 + 3, by, b1], label:cmTxt(dep), off:[1.65, -0.5, 0] }];
+  return { grp, dims, note:'Tebal sisi samping ' + cmTxt(dep) };
 }
 
 /* ---------- Pouch ---------- */
@@ -1361,8 +1433,9 @@ async function mount3D() {
   const cur = Math.max(...sizeDims(D)) || 1, ratio = maxDimOf(D) / cur, rad = size.length() / 2 * Math.max(1, ratio) * 1.08;
   const guides = dimGuides(T, built.dims || [], rad * 0.075); model.add(guides);
   model.position.sub(ctr);
-  scene.add(new T.HemisphereLight(0xffffff, 0xE8D8C3, 0.55));
-  const key = new T.DirectionalLight(0xffffff, 1.5); key.position.set(8, 14, 12); scene.add(key);
+  scene.add(new T.HemisphereLight(0xffffff, 0xCDBBA5, 0.42));
+  const key = new T.DirectionalLight(0xffffff, 1.7); key.position.set(-7, 13, 12); scene.add(key);
+  const fill = new T.DirectionalLight(0xfff6ec, 0.35); fill.position.set(10, 3, 6); scene.add(fill);
   const rim = new T.DirectionalLight(0xfff2e0, 0.5); rim.position.set(-10, 4, -8); scene.add(rim);
   // bayangan lembut di bawah produk
   const shc = document.createElement('canvas'); shc.width = shc.height = 128; const sg = shc.getContext('2d'), gr = sg.createRadialGradient(64, 64, 4, 64, 64, 62);
@@ -1371,7 +1444,7 @@ async function mount3D() {
   const sr = size.length() / 2; shadow.rotation.x = -Math.PI / 2; shadow.position.y = -sr * 1.02; shadow.scale.set(sr * 2.4, sr * 1.7, 1); scene.add(shadow);
   const cam = new T.PerspectiveCamera(30, 1, 0.1, 5000);
   const st = { q:new T.Quaternion(), zoom:1, spin:true, dims:true, drag:null, pts:new Map(), pinch:0, dirty:true, last:performance.now(), front:false };
-  const q0 = new T.Quaternion().setFromEuler(new T.Euler(0.16, -0.6, 0)), qFront = new T.Quaternion().setFromEuler(new T.Euler(0.08, 0, 0));
+  const q0 = new T.Quaternion().setFromEuler(new T.Euler(0.3, -0.7, 0)), qFront = new T.Quaternion().setFromEuler(new T.Euler(0.08, 0, 0));
   if (V3last && V3last.product === D.product) { st.q.copy(V3last.q); st.zoom = V3last.zoom; st.spin = V3last.spin; st.dims = V3last.dims; } else st.q.copy(q0);
   guides.visible = st.dims;
   const place = () => { const v = 30 * Math.PI / 180, hf = 2 * Math.atan(Math.tan(v / 2) * cam.aspect), dist = rad / Math.sin(Math.min(v, hf) / 2) / st.zoom; cam.position.set(0, rad * 0.12 / st.zoom, dist); cam.lookAt(0, 0, 0); cam.updateProjectionMatrix(); st.dirty = true; };
@@ -1518,14 +1591,14 @@ function pCard(p) {
     <div class="pbody"><div class="row sb top-a"><h3 class="h4">${p.name}</h3><span class="pill soft-${p.color}">${p.cat}</span></div>
       <p class="sm muted">${p.desc}</p>
       <div><div class="tiny muted">${p.key === 'custom' ? 'Harga' : 'Mulai dari'}</div><div class="price">${p.key === 'custom' ? 'Sesuai ide' : rp(p.base)}</div><div class="tiny muted row" style="gap:4px;margin-top:4px">${ic('Clock', 14)}${p.time}</div></div>
-      <a class="btn btn-sec btn-sm" href="#produk-${p.key}" data-go="produk-${p.key}">Lihat detail</a></div></article>`;
+      ${p.key === 'custom' ? `<a class="btn btn-tg btn-sm" href="${tgCustom()}" target="_blank" rel="noopener">${ic('Send', 16)} Konsultasi di Telegram</a>` : `<a class="btn btn-sec btn-sm" href="#produk-${p.key}" data-go="produk-${p.key}">Lihat detail</a>`}</div></article>`;
 }
 
 function vHow() {
   const S12 = [
     ['Upload','orange','Unggah foto baju','Foto bagian depan dan belakang. Pilih jenis pakaian, bahan, dan kondisinya.'],
     ['Search','tq','Cek kain','Kami perkirakan luas kain yang bisa dipakai dan produk apa saja yang cocok.'],
-    ['Bag','yellow','Pilih produk','Tote bag, pouch, scrunchie, atau produk custom sesuai idemu.'],
+    ['Bag','yellow','Pilih produk','Tote bag, pouch, atau scrunchie. Untuk produk custom, konsultasi langsung dengan CraftMin di Telegram.'],
     ['Edit','orange','Kustomisasi','Pilih ukuran detail (cm) dan bentuk, atur posisi motif dari kain bajumu, lalu tambahkan teks bordir lengkap dengan pratinjaunya.'],
     ['Eye','blue','Pratinjau desain','Lihat desain lengkap dan harganya sebelum kain dipotong.'],
     ['Heart','pink','Tulis ceritamu','Ceritakan arti baju itu: tahun, momen, dan kenangannya.'],
@@ -1577,9 +1650,12 @@ function vProduct(m) {
         <div class="row g24 wr"><div><div class="tiny muted">${p.key === 'custom' ? 'Harga' : 'Mulai dari'}</div><div class="price" style="font-size:26px">${p.key === 'custom' ? 'Sesuai ide' : rp(p.base)}</div></div><div><div class="tiny muted">Waktu pengerjaan</div><div class="b">${p.time}</div></div></div>
         <p class="lead">${p.long}</p>
         <div class="card soft pad-s"><div class="b">Kain yang cocok</div><p class="muted">${p.fits}</p></div>
-        <div><div class="b">Yang bisa kamu atur</div><div class="chips mt8">${opts.map(o => `<span class="pill soft-grey">${o[1]}</span>`).join('')}<span class="pill soft-grey">Motif dari kain bajumu</span>${TEXT_OK[p.key] ? '<span class="pill soft-grey">Teks bordir + pratinjau</span>' : ''}<span class="pill soft-grey">Memory Tag</span></div></div>
-        ${(() => { const row = (OPTS[p.key] || []).find(o => o[0] === SIZE_KEY[p.key]); return row ? `<div><div class="b">Pilihan ukuran <span class="muted" style="font-weight:500">(${SIZE_AXIS[p.key]})</span></div><div class="tblwrap mt8"><table class="tbl"><tbody>${row[2].map(c => `<tr><td>${c[0]}</td><td class="b nw">${c[2] || '-'}</td><td class="num">${c[1] ? '+' + rp(c[1]) : 'harga dasar'}</td></tr>`).join('')}</tbody></table></div></div>` : ''; })()}
-        <div class="row wr g12"><button class="btn btn-cta" data-act="startWith" data-arg="${p.key}">Buat dari bajuku ${ic('ArrowRight', 18)}</button><a class="btn btn-sec" href="#cara-kerja" data-go="cara-kerja">Cara kerja</a></div>
+        ${p.key === 'custom' ? `<div class="card col g8" style="background:#E6F4FC;border-color:#06283D"><b class="h4">Cara memesan produk custom</b>
+          <ol class="col g8 sm" style="padding-left:20px"><li>Klik <b>Konsultasi dengan CraftMin</b>. Bot Telegram ReCraft terbuka, lalu tekan <b>Mulai</b> (Start).</li>
+          <li>Tekan tombol <b>💬 Tanya admin</b> di bot, lalu ketik idemu: jenis barang, perkiraan ukuran, dan baju atau kain yang mau dipakai.</li>
+          <li>CraftMin membalas di chat yang sama untuk membahas bentuk, harga, dan lama pengerjaan.</li></ol></div>` : `<div><div class="b">Yang bisa kamu atur</div><div class="chips mt8">${opts.map(o => `<span class="pill soft-grey">${o[1]}</span>`).join('')}<span class="pill soft-grey">Motif dari kain bajumu</span>${TEXT_OK[p.key] ? '<span class="pill soft-grey">Teks bordir + pratinjau</span>' : ''}<span class="pill soft-grey">Memory Tag</span></div></div>`}
+        ${p.key === 'custom' ? '' : (() => { const row = (OPTS[p.key] || []).find(o => o[0] === SIZE_KEY[p.key]); return row ? `<div><div class="b">Pilihan ukuran <span class="muted" style="font-weight:500">(${SIZE_AXIS[p.key]})</span></div><div class="tblwrap mt8"><table class="tbl"><tbody>${row[2].map(c => `<tr><td>${c[0]}</td><td class="b nw">${c[2] || '-'}</td><td class="num">${c[1] ? '+' + rp(c[1]) : 'harga dasar'}</td></tr>`).join('')}</tbody></table></div></div>` : ''; })()}
+        <div class="row wr g12">${p.key === 'custom' ? `<a class="btn btn-tg" href="${tgCustom()}" target="_blank" rel="noopener">${ic('Send', 18)} Konsultasi dengan CraftMin</a>` : `<button class="btn btn-cta" data-act="startWith" data-arg="${p.key}">Buat dari bajuku ${ic('ArrowRight', 18)}</button>`}<a class="btn btn-sec" href="#cara-kerja" data-go="cara-kerja">Cara kerja</a></div>
       </div></div>
     <h2 class="h3 mt32" style="margin-top:56px">Produk lainnya</h2>
     <div class="grid g-4 mt16">${PRODUCTS.filter(x => x.key !== p.key && S.prodOn[x.key]).map(x => pCard(x)).join('')}</div></section>`;
@@ -1607,6 +1683,7 @@ const FAQS = [
   ['Bagaimana kalau kainku tidak bisa dipakai?','Kami menghubungimu sebelum memotong. Kamu bisa pilih produk yang lebih kecil, menambah kain, atau minta uang kembali penuh.'],
   ['Apa itu Memory Tag?','Label kain berkode QR (Rp10.000) yang bisa kamu tambahkan ke produk, tidak wajib. Saat dipindai dengan kamera HP, terbuka halaman berisi foto sebelum, foto sesudah, dan ceritamu.'],
   ['Bagaimana cara membayar?','Pembayaran memakai QRIS lewat bot Telegram ReCraft (@cerita_recraft_bot). Setelah pesanan dibuat, klik Bayar lewat Telegram. Bot menampilkan pesananmu dan mengirim QRIS. Bayar dengan nominal persis sesuai total, lalu kirim foto bukti bayar ke bot. Admin mengonfirmasi pembayaranmu.'],
+  ['Bagaimana cara memesan produk custom?','Produk custom tidak dipesan lewat formulir website. Klik Konsultasi di Telegram pada kartu Produk Custom. Di bot Telegram ReCraft (@cerita_recraft_bot), tekan Tanya admin lalu ceritakan idemu ke CraftMin. Bentuk, ukuran, harga, dan lama pengerjaan disepakati bersama sebelum kain dipotong.'],
   ['Bisakah aku mengatur motif kain?','Bisa. Motif selalu dari kain bajumu sendiri. Saat kustomisasi kamu bisa menggeser, memperbesar, dan memutar motif di setiap bagian produk untuk memilih bagian kain yang tampil. Kalau mengunggah beberapa foto baju, tiap bagian bisa memakai kain yang berbeda.'],
   ['Berapa ukuran produknya?','Tote bag 30 × 35 cm sampai 45 × 45 cm, pouch 15 × 10 cm sampai 25 × 16 cm. Ukuran lengkap ada di halaman setiap produk dan saat kustomisasi.'],
   ['Bisakah ceritaku diedit?','Bisa, kapan saja dari Cerita Saya. Tag yang terpasang tetap sama.'],
@@ -1759,14 +1836,17 @@ function fabricCheck(d) {
       <div class="card soft col"><div class="row g12"><div class="tile" style="width:72px;height:72px;overflow:hidden">${d.photos[0] && d.photos[0].src ? `<img src="${d.photos[0].src}" alt="Foto bajumu" style="width:100%;height:100%;object-fit:cover">` : ill(GARMENTS[d.garment][1])}</div><div><b>${esc(d.count)} × ${esc(d.garment)}</b><div class="sm muted">${esc(d.material)} · ${esc(d.cond)}</div><div class="tiny muted">${ready} foto terunggah</div></div></div>
         <div><div class="row sb"><span class="sm b">Kain yang bisa dipakai</span><b>${m2(f)}</b></div><div class="meter mt8"><i style="width:${Math.min(100, f / max * 100)}%"></i></div></div>
         <p class="sm muted">${MAT_NOTE[d.material]}</p>${d.cond !== 'Bagus' ? `<p class="sm muted">Bagian yang bernoda, pudar, atau robek akan dihindari saat memotong.</p>` : ''}</div>
-      <div><b>Produk yang cocok</b>${PRODUCTS.filter(p => S.prodOn[p.key]).map(p => { const ok = f >= p.need; return `<div class="fitrow"><div class="row g12"><div class="tile" style="width:44px;height:44px;overflow:hidden;border-radius:12px">${prodImg(p.key)}</div><div><b>${p.name}</b><div class="tiny muted">butuh ± ${m2(p.need)}</div></div></div><span class="pill ${ok ? 'soft-tq' : 'soft-grey'}">${ok ? 'Cocok' : 'Kain kurang'}</span></div>`; }).join('')}</div>
+      <div><b>Produk yang cocok</b>${PRODUCTS.filter(p => S.prodOn[p.key] && p.key !== 'custom').map(p => { const ok = f >= p.need; return `<div class="fitrow"><div class="row g12"><div class="tile" style="width:44px;height:44px;overflow:hidden;border-radius:12px">${prodImg(p.key)}</div><div><b>${p.name}</b><div class="tiny muted">butuh ± ${m2(p.need)}</div></div></div><span class="pill ${ok ? 'soft-tq' : 'soft-grey'}">${ok ? 'Cocok' : 'Kain kurang'}</span></div>`; }).join('')}</div>
     </div>
     <p class="note mt16">Kalau ternyata kain tidak bisa dipakai, kamu bisa pilih produk lain, menambah kain, atau minta uang kembali penuh.</p>`;
 }
+// Kartu produk custom di langkah Produk: tidak bisa dipilih, langsung membuka konsultasi di Telegram.
+const customOpt = () => `<a class="opt" href="${tgCustom()}" target="_blank" rel="noopener" style="text-decoration:none;color:inherit">
+      <div class="pimg" style="border:2px solid var(--dark);border-radius:16px">${prodImg('custom')}</div><b class="h4">Produk Custom</b><span class="sm muted">Punya ide lain? Konsultasikan langsung dengan CraftMin di Telegram, tanpa mengisi langkah pemesanan.</span><span class="row sb"><b class="row g8" style="color:#0B6FA4">${ic('Send', 16)} Konsultasi di Telegram</b><span class="tiny muted">Sesuai ide</span></span></a>`;
 function fProduct() {
   const d = S.draft, f = fabricOf(d);
   return `<h1 class="h2">Mau dijadikan apa?</h1><p class="muted mt8">Produk yang butuh kain lebih banyak dari perkiraan tidak bisa dipilih. Tambah jumlah baju di langkah 1 kalau perlu.</p>
-    <div class="grid g-auto mt24">${PRODUCTS.filter(p => S.prodOn[p.key]).map(p => { const ok = f >= p.need; return `<button class="opt" data-act="pickProduct" data-arg="${p.key}" aria-pressed="${d.product === p.key}" ${ok ? '' : 'disabled'}>
+    <div class="grid g-auto mt24">${PRODUCTS.filter(p => S.prodOn[p.key]).map(p => { if (p.key === 'custom') return customOpt(); const ok = f >= p.need; return `<button class="opt" data-act="pickProduct" data-arg="${p.key}" aria-pressed="${d.product === p.key}" ${ok ? '' : 'disabled'}>
       <div class="pimg" style="border:2px solid var(--dark);border-radius:16px">${prodImg(p.key)}</div><b class="h4">${p.name}</b><span class="sm muted">${p.desc}</span><span class="row sb"><b>${p.key === 'custom' ? 'Sesuai ide' : 'Mulai ' + rp(p.base)}</b><span class="tiny muted">${p.time}</span></span>${ok ? '' : '<span class="pill soft-grey">Kain kurang</span>'}</button>`; }).join('')}</div>`;
 }
 function fDesign() {
@@ -1789,7 +1869,7 @@ function fDesign() {
   const stageTop = viewTabs + (is3d ? viewer3DHTML(d, true) + '<p class="note mt8">Ingin menggeser motif kain? Pilih tampilan 2D.</p>' : `<div class="layout drag" id="layoutBox">${layoutSVG(d, 'lv', d.motif.sel)}</div>${motifPanel(d)}`);
   return `<div class="grid g-2 dgrid" style="gap:28px;align-items:start">
     <div><p class="kick c-orange">Langkah 3 · Kustomisasi</p><h1 class="h2">Desain ${p.name.toLowerCase()}-mu</h1>
-      <div class="ctrl"><div class="row sb"><span class="lbl">Produk</span></div><div class="chips">${PRODUCTS.filter(x => S.prodOn[x.key] && fabricOf(d) >= x.need).map(x => chip('pickProduct', x.key, x.key === d.product, x.name)).join('')}</div></div>
+      <div class="ctrl"><div class="row sb"><span class="lbl">Produk</span></div><div class="chips">${PRODUCTS.filter(x => S.prodOn[x.key] && x.key !== 'custom' && fabricOf(d) >= x.need).map(x => chip('pickProduct', x.key, x.key === d.product, x.name)).join('')}</div></div>
       ${controls}
       <h2 class="h4 mt24">Motif kain</h2>${motifCtrl}
       ${embCtrl ? `<h2 class="h4 mt24">Bordir</h2>${embCtrl}` : ''}
@@ -2259,6 +2339,7 @@ async function placeOrder(win) {
 function validateStep(i) {
   const d = S.draft, h = (FLOW[i] || [])[0];
   if (h === 'buat-unggah') { if (!d.photos.length) return 'Unggah minimal satu foto baju, atau pakai foto contoh.'; if (d.photos.some(p => !p.src)) return 'Tunggu sebentar, foto masih diproses.'; }
+  if (h === 'buat-produk' && d.product === 'custom') return 'Produk custom dikonsultasikan langsung dengan CraftMin di Telegram. Pilih produk lain untuk melanjutkan pesanan di website.';
   if (h === 'buat-produk' && fabricOf(d) < PROD[d.product].need) return 'Kain belum cukup untuk produk ini. Pilih produk lain atau tambah jumlah baju.';
   if (h === 'buat-desain' && d.product === 'custom' && (d.customW || d.customH) && !(+d.customW >= 5 && +d.customW <= 100 && +d.customH >= 5 && +d.customH <= 100)) return 'Isi ukuran custom dengan angka 5–100 cm untuk lebar dan tinggi, atau kosongkan keduanya.';
   if (h === 'buat-desain' && d.product === 'custom' && d.custom.trim().length < 15) return 'Ceritakan idemu minimal 15 karakter supaya crafter bisa memberi penawaran.';
@@ -2275,15 +2356,16 @@ function validateStep(i) {
 function botReply(t) {
   t = t.toLowerCase();
   if (/lama|berapa hari|produksi|kapan selesai/.test(t)) return 'Kebanyakan produk selesai 3–7 hari setelah kain tiba di studio. Produk custom bisa sampai 14 hari.';
+  if (/custom|kustom|ide sendiri|desain sendiri|produk lain/.test(t)) return 'Produk custom tidak dipesan lewat formulir website. Konsultasikan idemu langsung dengan CraftMin di bot Telegram @' + TG_BOT + ': tekan Tanya admin, lalu ceritakan barang yang kamu mau. Tekan tombol Chat CraftMin di Telegram di bawah.';
   if (/jemput|pickup|kurir|antar|kirim kain/.test(t)) return 'Ada tiga cara: ReCraft Pickup (kurir jemput ke rumah, Rp10.000), antar sendiri ke studio, atau kirim lewat kurir pilihanmu. Jadwal jemput bisa diubah di halaman pelacakan.';
   if (/bayar|pembayaran|transfer|qris/.test(t)) return 'Pembayaran memakai QRIS lewat bot Telegram ReCraft. Setelah pesanan dibuat, klik Bayar lewat Telegram: bot menampilkan pesananmu dan mengirim QRIS. Bayar dengan nominal persis, lalu kirim foto bukti bayar ke bot. Admin akan mengonfirmasi.';
   if (/whatsapp|\bwa\b|telegram|\btele\b|admin|craftmin|manusia|hubungi/.test(t)) return 'Kamu bisa chat langsung dengan CraftMin lewat bot Telegram @' + TG_BOT + '. Tekan tombol Chat CraftMin di Telegram di bawah.';
   if (/nfc|qr|tag|memory/.test(t)) return 'Memory Tag adalah label kain berkode QR (Rp10.000) yang bisa kamu tambahkan saat kustomisasi, tidak wajib. Pindai dengan kamera HP untuk membuka foto sebelum, sesudah, dan ceritamu.';
-  if (/ukuran|cm|besar|kecil/.test(t)) return 'Tote bag 30 × 35 cm sampai 45 × 45 cm, pouch 15 × 10 cm sampai 25 × 16 cm. Produk custom boleh isi ukuran sendiri.';
+  if (/ukuran|cm|besar|kecil/.test(t)) return 'Tote bag 30 × 35 cm sampai 45 × 45 cm, pouch 15 × 10 cm sampai 25 × 16 cm. Ukuran produk custom dibahas langsung dengan CraftMin di Telegram.';
   if (/motif|corak|batik|kotak|bunga/.test(t)) return 'Motif selalu dari kain bajumu sendiri. Saat kustomisasi kamu bisa menggeser, memperbesar, dan memutar motif di setiap bagian produk. Kalau mengunggah beberapa foto baju, tiap bagian bisa memakai kain yang berbeda.';
   if (/bordir|sulam/.test(t)) return 'Teks bordir maksimal 14 karakter (+Rp10.000) dengan huruf kaligrafi. Kamu bisa memilih jenis huruf, warna benang, dan posisinya, lengkap dengan pratinjau gambar.';
   if (/surat|persetujuan|tanda tangan/.test(t)) return 'Sebelum bayar, kamu cukup mencentang persetujuan hasil produk di langkah Penjemputan. Isinya izin memotong kain, catatan bahwa hasil buatan tangan bisa sedikit berbeda, dan persetujuan foto hasil akhir dalam 2×24 jam (boleh minta 1x perbaikan).';
-  if (/harga|biaya|berapa|mahal|murah/.test(t)) return 'Harga mulai dari Rp15.000 (scrunchie), Rp35.000 (pouch), dan Rp49.000 (tote bag). Produk custom harganya sesuai ide dan dikonfirmasi crafter.';
+  if (/harga|biaya|berapa|mahal|murah/.test(t)) return 'Harga mulai dari Rp15.000 (scrunchie), Rp35.000 (pouch), dan Rp49.000 (tote bag). Harga produk custom sesuai ide dan dibahas langsung dengan CraftMin di Telegram.';
   if (/bahan|kain|baju apa|jenis/.test(t)) return 'Hampir semua kain bisa: kaos, kemeja, jeans, gaun, jaket, batik, kebaya, sampai seragam sekolah. Di langkah Cek Kain kamu bisa lihat produk apa yang cocok.';
   if (/lacak|status|pesanan|order/.test(t)) return 'Buka Pesanan Saya lalu pilih Lacak. Semua status muncul lengkap dengan tanggal dan jamnya.';
   if (/batal|refund|uang kembali/.test(t)) return 'Kalau kain ternyata tidak bisa dipakai, kami hubungi sebelum memotong. Kamu bisa pilih produk lain, tambah kain, atau uang kembali penuh.';
@@ -2309,7 +2391,7 @@ const flowIdx = () => FLOW.findIndex(f => f[0] === (location.hash.slice(1)));
 const ACT = {
   menu() { S.menu = !S.menu; hdr.classList.toggle('open', S.menu); const b = hdr.querySelector('.menubtn'); if (b) { b.setAttribute('aria-expanded', String(S.menu)); b.innerHTML = ic(S.menu ? 'Close' : 'Menu'); } },
   start() { if (S.user) ACT.newRecraft(); else { S.after = 'buat-unggah'; go('masuk'); } },
-  startWith(k) { S.draft = newDraft(k); if (S.user) go('buat-unggah'); else { S.after = 'buat-unggah'; go('masuk'); } },
+  startWith(k) { if (k === 'custom') { window.open(tgCustom(), '_blank', 'noopener'); return; } S.draft = newDraft(k); if (S.user) go('buat-unggah'); else { S.after = 'buat-unggah'; go('masuk'); } },
   newRecraft() { if (S.draft.reached > 0 && flowIdx() < 0) { go(FLOW[Math.min(S.draft.reached, FLOW.length - 1)][0]); toast('Melanjutkan ReCraft yang belum selesai.'); return; } S.draft = newDraft(); go('buat-unggah'); },
   cancelFlow() { S.draft = newDraft(); S.err = ''; toast('ReCraft dibatalkan. Tidak ada yang tersimpan.'); go(S.user ? 'dashboard' : 'beranda'); },
   demo() { S.user = Object.assign({}, DEMO); S.err = ''; const a = S.after; S.after = null; toast('Masuk sebagai ' + DEMO.name); if (a === 'buat-unggah') S.draft = newDraft(S.draft.product); go(a || 'dashboard'); },
@@ -2325,7 +2407,7 @@ const ACT = {
     S.err = ''; d.reached = Math.max(d.reached, i + 1); go(FLOW[i + 1][0]);
     toast(h === 'buat-cerita' ? 'Cerita dilewati. Pesanan dibuat tanpa cerita.' : h === 'buat-desain' ? 'Kustomisasi dilewati. Desain bawaan yang dipakai.' : 'Pratinjau dilewati.');
   },
-  pickProduct(k) { const d = S.draft; if (!PROD[k] || PROD[k].retired) return; if (d.product !== k) { d.product = k; d.opts = defOpts(k); d.motif.parts = (DEF_PARTS[k] || []).slice(); d.embPos = (EMB_POS[k] || [['depan']])[0][0]; d.customW = ''; d.customH = ''; if (!TEXT_OK[k]) d.text = ''; } S.err = ''; rerender(); },
+  pickProduct(k) { const d = S.draft; if (!PROD[k] || PROD[k].retired) return; if (k === 'custom') { window.open(tgCustom(), '_blank', 'noopener'); return; } if (d.product !== k) { d.product = k; d.opts = defOpts(k); d.motif.parts = (DEF_PARTS[k] || []).slice(); d.embPos = (EMB_POS[k] || [['depan']])[0][0]; d.customW = ''; d.customH = ''; if (!TEXT_OK[k]) d.text = ''; } S.err = ''; rerender(); },
   motifU(m) { S.draft.motif.utama = m; rerender(); },
   motifA(m) { S.draft.motif.aksen = m; rerender(); },
   part(p) { const ps = S.draft.motif.parts, i = ps.indexOf(p); if (i >= 0) ps.splice(i, 1); else ps.push(p); rerender(); },
